@@ -65,8 +65,9 @@
   #v-next input[type=url] { margin-top: 8px; }
 </style>
 <script type="importmap">{"imports":{"three":"./vendor/three.module.js"}}</script>
+<link rel="stylesheet" href="theme.css">
 </head>
-<body>
+<body class="page">
 <canvas id="scene"></canvas><canvas id="pong" width="8" height="8" hidden></canvas>
 <div id="hud">
   <div class="bar t"></div><div class="bar b"></div>
@@ -87,7 +88,8 @@
 </div>
 <div class="card">
   <img src="brand/studio-logo.png" alt="Bighead Studio">
-  <h1>Take a desk. Play your beat.</h1>
+  <div class="pill"><i></i>LIVE ON STREAM</div>
+  <h1>Take a desk.<br><em>Play your beat.</em></h1>
   <p>Send in one beat. You get a seat on the studio floor and the boss decides live: signed, sent home, or fired.</p>
   <label for="room">Room code</label>
   <input id="room" type="text" maxlength="8" autocomplete="off" placeholder="From the stream">
@@ -95,10 +97,10 @@
   <input id="name" type="text" maxlength="20" autocomplete="off" placeholder="How you want to be called">
   <label for="title">Beat title</label>
   <input id="title" type="text" maxlength="40" autocomplete="off" placeholder="Name of the beat">
-  <label for="file">Your beat (MP3 or WAV, up to 20 MB)</label>
-  <input id="file" type="file" accept="audio/*,.mp3,.wav,.m4a,.ogg,.flac">
-  <label for="yt">Or a YouTube link to your music video</label>
-  <input id="yt" type="url" inputmode="url" autocomplete="off" placeholder="https://youtu.be/...">
+  <label>Your beat</label>
+  <div class="seg" id="src"><button type="button" class="on" data-k="file">Upload a file</button><button type="button" data-k="yt">YouTube link</button></div>
+  <input id="file" type="file" accept="audio/*,.mp3,.wav,.m4a,.ogg,.flac" title="MP3 or WAV, up to 20 MB">
+  <input id="yt" type="url" inputmode="url" autocomplete="off" placeholder="Paste the YouTube link to your music video" hidden>
   <div id="pay">
     <b id="pay-price"></b>
     <span>Pay first, then send your beat. The studio checks every payment before you get a desk.</span>
@@ -146,6 +148,7 @@ function goLive(conn) {
   import('./viewer.js').then((m) => { view = m.start(hud); pending.forEach((d) => route(d)); pending = []; }).catch(() => { document.body.classList.remove('live'); say('You are at a desk on the studio floor. Watch the stream', 'good'); });
 }
 function route(d) { if (!view) { if (d.type === 'w') pending = pending.filter((x) => x.type !== 'w'); pending.push(d); return; } if (d.type === 'w') view.world(d); else if (d.type === 'fx') view.fx(d); else if (d.type === 'result') view.result(d.result); }
+$('src').addEventListener('click', (e) => { const k = e.target.dataset.k; if (!k) return; for (const b of $('src').children) b.classList.toggle('on', b === e.target); $('file').hidden = k !== 'file'; $('yt').hidden = k !== 'yt'; if (k === 'file') $('yt').value = ''; else $('file').value = ''; });
 let saidAt = 0, cleanFn = (t) => t;
 import('./shared/clean.js').then((m) => { cleanFn = m.clean; }).catch(() => {});
 function speak(text) {

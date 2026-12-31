@@ -70,10 +70,10 @@ function syncVault() {
     if (s.id === b.id) return;
     s.id = b.id; s.g.visible = true;
     s.tex.redraw((g, w, h) => {
-      g.fillStyle = '#0f1424'; g.fillRect(0, 0, w, h);
+      g.fillStyle = '#0e0e11'; g.fillRect(0, 0, w, h);
       g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle';
       fitText(g, b.title, w - 20, 34); g.fillText(b.title, w / 2, 26);
-      g.fillStyle = '#f4c95d'; g.font = '600 22px system-ui'; g.fillText(b.by + '  ' + b.bpm + ' BPM', w / 2, 60);
+      g.fillStyle = '#e9c46a'; g.font = '600 22px Barlow Condensed, system-ui'; g.fillText(b.by + '  ' + b.bpm + ' BPM', w / 2, 60);
     });
   });
 }
@@ -85,28 +85,28 @@ function drawIncident() {
   world.incident.redraw((g, w, h) => {
     g.fillStyle = '#f4f1e6'; g.fillRect(0, 0, w, h);
     g.fillStyle = '#c0392b'; g.fillRect(0, 0, w, 70);
-    g.fillStyle = '#fff'; g.font = '900 34px system-ui'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('HUMAN RESOURCES NOTICE', w / 2, 37);
-    g.fillStyle = '#1b1b1f'; g.font = '700 26px system-ui'; g.fillText('DAYS SINCE THE BOSS CRASHED OUT', w / 2, 108);
-    g.font = '900 120px system-ui'; g.fillStyle = '#c0392b'; g.fillText('0', w / 2, 190);
-    g.fillStyle = '#1b1b1f'; g.font = '600 24px system-ui'; g.textAlign = 'left';
+    g.fillStyle = '#fff'; g.font = '900 34px Barlow Condensed, system-ui'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('HUMAN RESOURCES NOTICE', w / 2, 37);
+    g.fillStyle = '#1b1b1f'; g.font = '700 26px Barlow Condensed, system-ui'; g.fillText('DAYS SINCE THE BOSS CRASHED OUT', w / 2, 108);
+    g.font = '900 120px Barlow Condensed, system-ui'; g.fillStyle = '#c0392b'; g.fillText('0', w / 2, 190);
+    g.fillStyle = '#1b1b1f'; g.font = '600 24px Barlow Condensed, system-ui'; g.textAlign = 'left';
     const rows = [['Beats signed', s.shipped], ['Beats sent back', s.rejected], ['Producers fired', s.fired], ['Crash outs', s.crashouts || 0], ['Rage quits', s.quits], ['Slaps on record', s.slaps]];
-    rows.forEach(([k, v], i) => { const x = 50 + (i % 2) * 290, y = 276 + Math.floor(i / 2) * 40; g.fillText(k, x, y); g.textAlign = 'right'; g.font = '900 24px system-ui'; g.fillText(v, x + 250, y); g.textAlign = 'left'; g.font = '600 24px system-ui'; });
+    rows.forEach(([k, v], i) => { const x = 50 + (i % 2) * 290, y = 276 + Math.floor(i / 2) * 40; g.fillText(k, x, y); g.textAlign = 'right'; g.font = '900 24px Barlow Condensed, system-ui'; g.fillText(v, x + 250, y); g.textAlign = 'left'; g.font = '600 24px Barlow Condensed, system-ui'; });
   });
 }
 
 function drawBubble(g, w, h, str) {
-  g.font = '700 38px system-ui, Helvetica, Arial, sans-serif';
+  g.font = '700 38px Barlow Condensed, system-ui, Helvetica, Arial, sans-serif';
   const words = str.split(' '); const lines = []; let cur = '';
   for (const wd of words) { if (g.measureText(cur + ' ' + wd).width > w - 70 && cur) { lines.push(cur); cur = wd; } else cur = cur ? cur + ' ' + wd : wd; }
   lines.push(cur);
   const use = lines.slice(0, 4);
   if (lines.length > 4) use[3] = use[3].replace(/.{3}$/, '...');
   const bh = use.length * 44 + 30, top = h - bh - 24;
-  g.fillStyle = '#fffdf5'; g.strokeStyle = '#131c33'; g.lineWidth = 6;
+  g.fillStyle = '#f5f1ea'; g.strokeStyle = '#111114'; g.lineWidth = 6;
   g.beginPath(); g.roundRect(8, top, w - 16, bh, 24); g.fill(); g.stroke();
   g.beginPath(); g.moveTo(w / 2 - 22, top + bh - 3); g.lineTo(w / 2, h - 4); g.lineTo(w / 2 + 22, top + bh - 3); g.fill();
   g.beginPath(); g.moveTo(w / 2 - 22, top + bh); g.lineTo(w / 2, h - 4); g.lineTo(w / 2 + 22, top + bh); g.stroke();
-  g.fillStyle = '#131c33'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillStyle = '#111114'; g.textAlign = 'center'; g.textBaseline = 'middle';
   use.forEach((l, i) => g.fillText(l, w / 2, top + 15 + 22 + i * 44));
 }
 
@@ -115,17 +115,17 @@ function drawSign(d, p) {
   if (d.signKey === key) return;
   d.signKey = key;
   d.sign.redraw((g, w, h) => {
-    g.fillStyle = '#0f1424'; g.fillRect(0, 0, w, h);
+    g.fillStyle = '#0e0e11'; g.fillRect(0, 0, w, h);
     g.textAlign = 'center'; g.textBaseline = 'middle';
-    if (p.empty) { g.fillStyle = '#ff6a3d'; g.font = '800 60px system-ui'; g.fillText('NOW HIRING', w / 2, h / 2); return; }
-    g.fillStyle = '#fff'; g.font = '800 72px system-ui'; g.fillText(p.name, w / 2, 64);
-    g.fillStyle = p.status === 'reported' ? '#f4c95d' : '#b9c3e0'; g.font = '600 38px system-ui';
+    if (p.empty) { g.fillStyle = '#ff6a3d'; g.font = '800 60px Barlow Condensed, system-ui'; g.fillText('NOW HIRING', w / 2, h / 2); return; }
+    g.fillStyle = '#fff'; g.font = '800 72px Barlow Condensed, system-ui'; g.fillText(p.name, w / 2, 64);
+    g.fillStyle = p.status === 'reported' ? '#e9c46a' : '#c9c6cf'; g.font = '600 38px Barlow Condensed, system-ui';
     g.fillText(p.status === 'reported' ? 'Beat ready for review' : p.status === 'waiting' ? 'Signed. Picking the next one' : p.tag, w / 2, 132);
   });
 }
 
 function drawRoll(g, W, Hh, beat, layers, pos, compact = false) {
-  g.fillStyle = '#0a0f1b'; g.fillRect(0, 0, W, Hh);
+  g.fillStyle = '#0a0a0d'; g.fillRect(0, 0, W, Hh);
   if (!beat) return;
   const total = beat.bars * 16;
   const left = compact ? 0 : 92, pad = compact ? 6 : 14;
@@ -136,10 +136,10 @@ function drawRoll(g, W, Hh, beat, layers, pos, compact = false) {
     g.fillStyle = s % 16 === 0 ? 'rgba(255,255,255,.2)' : 'rgba(255,255,255,.06)';
     g.fillRect(left + s * sw, top, 1, Hh - top - pad);
   }
-  const colors = { kick: '#ff6a3d', snare: '#f4c95d', clap: '#ffd9a0', hat: '#6ff0b4', openhat: '#9af7d0', perc: '#7db5ff', cowbell: '#ff8fd0' };
+  const colors = { kick: '#ff6a3d', snare: '#e9c46a', clap: '#ffd9a0', hat: '#39d98a', openhat: '#9af7d0', perc: '#7db5ff', cowbell: '#ff8fd0' };
   DRUMS.forEach((name, ri) => {
     const y = top + ri * rh;
-    if (!compact) { g.fillStyle = '#8e9ab8'; g.font = '600 13px system-ui'; g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillText(name === 'openhat' ? 'open hat' : name, 14, y + rh / 2); }
+    if (!compact) { g.fillStyle = '#8e9ab8'; g.font = '600 13px Barlow Condensed, system-ui'; g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillText(name === 'openhat' ? 'open hat' : name, 14, y + rh / 2); }
     const row = beat.drums[name];
     for (let s = 0; s < total; s++) {
       const ch = row[s];
@@ -162,7 +162,7 @@ function drawRoll(g, W, Hh, beat, layers, pos, compact = false) {
     for (const [s, m, len] of beat.bass) note(s, m, len, '#ff6a3d', layers >= 2);
     for (const [s, m, len] of beat.melody.notes) note(s, m, len, '#7de3ff', layers >= 3);
     if (!compact) {
-      g.font = '600 13px system-ui'; g.textAlign = 'left'; g.textBaseline = 'middle';
+      g.font = '600 13px Barlow Condensed, system-ui'; g.textAlign = 'left'; g.textBaseline = 'middle';
       g.fillStyle = '#7de3ff'; g.fillText('melody', 14, ny + 14);
       g.fillStyle = '#a99bff'; g.fillText('chords', 14, ny + nh / 2);
       g.fillStyle = '#ff6a3d'; g.fillText('808', 14, ny + nh - 12);
@@ -173,20 +173,20 @@ function drawRoll(g, W, Hh, beat, layers, pos, compact = false) {
 
 function drawMonitor(d, p, t) {
   d.screen.redraw((g, w, h) => {
-    g.fillStyle = '#0a0f1b'; g.fillRect(0, 0, w, h);
-    if (!p || p.empty) { g.fillStyle = '#2a3655'; g.font = '700 26px system-ui'; g.textAlign = 'center'; g.fillText('NO SIGNAL', w / 2, h / 2); return; }
+    g.fillStyle = '#0a0a0d'; g.fillRect(0, 0, w, h);
+    if (!p || p.empty) { g.fillStyle = '#2a3655'; g.font = '700 26px Barlow Condensed, system-ui'; g.textAlign = 'center'; g.fillText('NO SIGNAL', w / 2, h / 2); return; }
     if (p.beat) {
       const loop = p.beat.bars * 16 * (60 / p.beat.bpm / 4);
       g.save(); g.translate(0, 44); drawRoll(g, w, h - 74, p.beat, p.layers, (t % loop) / loop, true); g.restore();
     }
-    g.fillStyle = p.status === 'reported' ? '#f4c95d' : '#131c33'; g.fillRect(0, 0, w, 44);
-    g.fillStyle = p.status === 'reported' ? '#131c33' : '#fff'; g.font = '800 22px system-ui'; g.textAlign = 'left'; g.textBaseline = 'middle';
+    g.fillStyle = p.status === 'reported' ? '#e9c46a' : '#111114'; g.fillRect(0, 0, w, 44);
+    g.fillStyle = p.status === 'reported' ? '#111114' : '#fff'; g.font = '800 22px Barlow Condensed, system-ui'; g.textAlign = 'left'; g.textBaseline = 'middle';
     g.fillText(p.status === 'reported' ? 'READY  ' + (p.beat ? p.beat.title : '') : p.stageName, 12, 23);
-    if (p.beat) { g.textAlign = 'right'; g.font = '700 18px system-ui'; g.fillText(p.beat.bpm + ' BPM', w - 12, 23); }
+    if (p.beat) { g.textAlign = 'right'; g.font = '700 18px Barlow Condensed, system-ui'; g.fillText(p.beat.bpm + ' BPM', w - 12, 23); }
     g.fillStyle = '#1d0e11'; g.fillRect(0, h - 26, w, 26);
     g.fillStyle = p.status === 'revising' ? '#ffffff' : '#e3131f'; g.fillRect(0, h - 26, w * p.progress, 26);
     if (!p.beat) {
-      g.fillStyle = '#8e9ab8'; g.font = '600 20px system-ui'; g.textAlign = 'center';
+      g.fillStyle = '#8e9ab8'; g.font = '600 20px Barlow Condensed, system-ui'; g.textAlign = 'center';
       g.fillText('browsing drum kits' + '.'.repeat(1 + (Math.floor(t * 2) % 3)), w / 2, h / 2);
     }
   });
@@ -203,11 +203,11 @@ function pop(pos, word, color = '#ffd166') {
   const p = pops.find((x) => x.t >= 1) || pops[0];
   p.tex.redraw((g, w, h) => {
     g.translate(w / 2, h / 2); g.rotate(-0.12);
-    g.fillStyle = color; g.strokeStyle = '#131c33'; g.lineWidth = 8;
+    g.fillStyle = color; g.strokeStyle = '#111114'; g.lineWidth = 8;
     g.beginPath();
     for (let i = 0; i < 24; i++) { const a = (i / 24) * Math.PI * 2, r = i % 2 ? 62 : 92; g.lineTo(Math.cos(a) * r * 1.8, Math.sin(a) * r * 0.95); }
     g.closePath(); g.fill(); g.stroke();
-    g.fillStyle = '#131c33'; g.textAlign = 'center'; g.textBaseline = 'middle'; fitText(g, word, 240, 70, 900); g.fillText(word, 0, 4);
+    g.fillStyle = '#111114'; g.textAlign = 'center'; g.textBaseline = 'middle'; fitText(g, word, 240, 70, 900); g.fillText(word, 0, 4);
     g.setTransform(1, 0, 0, 1, 0, 0);
   });
   p.sp.position.copy(pos); p.t = 0; p.sp.visible = true;
@@ -382,6 +382,7 @@ function openViewer(i) {
   else renderViewer();
 }
 // ---------- the deck: play, pause, skip and scrub the beat on the sheet ----------
+const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 let viewAt = 0, viewVol = 1, seekDrag = false;
 // A fan can send a YouTube link in place of a file. The video plays in YouTube's own embedded player,
 // and the deck drives it with the player's message commands, so no outside script is loaded.
@@ -417,6 +418,7 @@ function deckToggle() { deckOn() ? deckPause() : deckPlay(); }
 function deckSeek(sec) { const p = deckBeat(); if (!p || !p.beat) return; if (yt.id) { yt.time = Math.max(0, Math.min((yt.dur || 1e5) - 1, sec)); ytCmd('seekTo', [yt.time, true]); return; } const on = viewPlayer.playing; viewAt = Math.max(0, Math.min(deckLen(p.beat) - 0.1, sec)); if (on) deckPlay(); }
 function deckNow() { return yt.id ? yt.time : viewPlayer.playing ? viewPlayer.time() : viewAt; }
 $('d-play').addEventListener('click', deckToggle);
+$('v-acts').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b && !b.disabled) window.dispatchEvent(new KeyboardEvent('keydown', { key: b.dataset.key })); });
 $('d-back').addEventListener('click', () => deckSeek(0));
 $('d-rw').addEventListener('click', () => deckSeek(deckNow() - 10));
 $('d-ff').addEventListener('click', () => deckSeek(deckNow() + 10));
@@ -431,10 +433,10 @@ function drawWave(g, w, h, b, pos) {
   let pk = peaksOf.get(b.clip);
   const buf = clips.get(b.clip);
   if (!pk && buf) { const d = buf.getChannelData(0), n = 220, step = Math.floor(d.length / n) || 1; pk = []; let top = 0.001; for (let i = 0; i < n; i++) { let m = 0; for (let j = i * step; j < (i + 1) * step && j < d.length; j += 16) { const v = Math.abs(d[j]); if (v > m) m = v; } pk.push(m); if (m > top) top = m; } pk = pk.map((v) => v / top); if (peaksOf.size > 30) peaksOf.clear(); peaksOf.set(b.clip, pk); }
-  g.fillStyle = '#0a0d16'; g.fillRect(0, 0, w, h);
-  if (!pk) { g.fillStyle = '#8f9bb8'; g.font = '600 30px system-ui'; g.textAlign = 'center'; g.fillText('Audio is not loaded in this tab', w / 2, h / 2); return; }
+  g.fillStyle = '#0a0a0d'; g.fillRect(0, 0, w, h);
+  if (!pk) { g.fillStyle = '#9a97a0'; g.font = '600 30px Barlow Condensed, system-ui'; g.textAlign = 'center'; g.fillText('Audio is not loaded in this tab', w / 2, h / 2); return; }
   const pad = 40, bw = (w - pad * 2) / pk.length, mid = h / 2;
-  pk.forEach((v, i) => { const x = pad + i * bw, bh = Math.max(4, v * (h * 0.38)); g.fillStyle = i / pk.length < pos ? '#ff3b4a' : '#3a4563'; g.fillRect(x, mid - bh, Math.max(1, bw - 1.5), bh * 2); });
+  pk.forEach((v, i) => { const x = pad + i * bw, bh = Math.max(4, v * (h * 0.38)); g.fillStyle = i / pk.length < pos ? '#ff3b47' : '#2c2c36'; g.fillRect(x, mid - bh, Math.max(1, bw - 1.5), bh * 2); });
   const px = pad + pos * (w - pad * 2); g.fillStyle = '#fff'; g.fillRect(px - 1.5, 40, 3, h - 80);
 }
 $('roll').addEventListener('click', (e) => { const p = deckBeat(); if (!p || !p.beat || !p.beat.clip) return; const r = e.currentTarget.getBoundingClientRect(), f = ((e.clientX - r.left) / r.width * 1100 - 40) / 1020; deckSeek(Math.max(0, Math.min(1, f)) * deckLen(p.beat)); });
@@ -444,7 +446,7 @@ function deckFrame() {
   const now = Math.min(len, deckNow());
   $('d-now').textContent = mmss(now); $('d-len').textContent = mmss(len);
   if (!seekDrag) $('d-seek').value = len ? Math.round(now / len * 1000) : 0;
-  $('d-play').textContent = deckOn() ? 'PAUSE' : 'PLAY'; $('d-play').classList.toggle('on', deckOn());
+  $('d-play').textContent = deckOn() ? '❚❚' : '▶'; $('d-play').classList.toggle('on', deckOn());
   $('v-deck').classList.toggle('loop', !(b && b.clip)); $('d-seek').disabled = !(b && b.clip) || (!!yt.id && !yt.dur); $('v-deck').style.visibility = b ? 'visible' : 'hidden';
 }
 function closeViewer() { viewPlayer.stop(); viewSeat = -1; setMode('play'); }
@@ -472,6 +474,10 @@ function renderViewer() {
     ? k('Y', 'Yes, fire ' + p.name, 'no') + k('N', 'Never mind')
     : k('Space', deckOn() ? 'Pause' : 'Play', b ? '' : 'off') + (b && b.clip ? k('← →', 'Skip 10 seconds') : '') + k('A', 'Approve and sign', ready ? 'go' : 'off') + k('R', 'Send it back', b ? '' : 'off') +
       k('B', 'Scrap it, new beat') + k('Hold V', 'Talk on the mic') + k('F', 'Type notes') + k('X', 'Fire', 'no') + k('L', 'Play it for the floor', b ? '' : 'off') + k('G', 'Save MIDI', b ? '' : 'off') + k('W', 'Save WAV', b ? '' : 'off') + k('T', 'Save full song', b ? '' : 'off') + k('E', 'Back to the floor');
+  // the three calls as buttons, for clicking on stream; the keys still work
+  const press = (key, cls, label, off) => `<button class="${cls}" data-key="${key}"${off ? ' disabled' : ''}>${label}<kbd>${key.toUpperCase()}</kbd></button>`;
+  $('v-acts').innerHTML = confirmFire ? press('y', 'red', 'Yes, fire ' + esc(p.name)) + press('n', 'ghost', 'Never mind') + '<span></span>'
+    : press('a', 'ok', 'Sign', !ready) + press('r', 'ghost', 'Send back', !b) + press('x', 'red', 'Fire');
   const vl = voteLine();
   $('v-chat').textContent = chatState === 'live' ? `Chat votes (type !sign or !fire):  SIGN ${vl.a}   FIRE ${vl.b}` : '';
   if (b && viewPlayer.playing && viewPlayer.key !== b.id + ':' + p.layers) { viewAt = 0; deckPlay(); }
@@ -916,31 +922,31 @@ function drawCard(c) {
   g.fillStyle = bg; g.fillRect(0, 0, W, Hh);
   g.fillStyle = '#b3121c'; g.fillRect(0, 0, W, 10);
   g.textBaseline = 'middle'; g.textAlign = 'left';
-  g.fillStyle = '#ff5a5a'; g.font = '800 22px system-ui'; g.fillText(c.kind === 'album' ? 'ALBUM RUN RESULT' : 'STREAM RECAP', 60, 62);
+  g.fillStyle = '#ff5a5a'; g.font = '800 22px Barlow Condensed, system-ui'; g.fillText(c.kind === 'album' ? 'ALBUM RUN RESULT' : 'STREAM RECAP', 60, 62);
   g.fillStyle = '#fff'; fitText(g, c.title, 760, 64, 900); g.fillText(c.title, 60, 118);
-  g.font = '700 24px system-ui'; g.fillStyle = '#c5cde3';
+  g.font = '700 24px Barlow Condensed, system-ui'; g.fillStyle = '#c5cde3';
   if (c.kind === 'album') g.fillText(`${c.tracks.length} of 6 signed in ${Math.floor(c.secs / 60)}:${String(c.secs % 60).padStart(2, '0')}   Earned ${cash(c.earned)}`, 60, 172);
   else g.fillText(`Bank ${cash(state.money)}`, 60, 172);
-  g.font = '800 20px system-ui'; g.fillStyle = '#ff5a5a'; g.fillText(c.kind === 'album' ? 'TRACKLIST' : 'LATEST SIGNINGS', 60, 236);
-  if (!c.tracks.length) { g.fillStyle = '#8e9ab8'; g.font = '600 26px system-ui'; g.fillText('Nothing got signed. Rough day at the office.', 60, 290); }
+  g.font = '800 20px Barlow Condensed, system-ui'; g.fillStyle = '#ff5a5a'; g.fillText(c.kind === 'album' ? 'TRACKLIST' : 'LATEST SIGNINGS', 60, 236);
+  if (!c.tracks.length) { g.fillStyle = '#8e9ab8'; g.font = '600 26px Barlow Condensed, system-ui'; g.fillText('Nothing got signed. Rough day at the office.', 60, 290); }
   c.tracks.slice(0, 7).forEach((b, i) => {
     const y = 286 + i * 52;
-    g.fillStyle = '#ff5a5a'; g.font = '900 28px system-ui'; g.fillText(String(i + 1).padStart(2, '0'), 60, y);
+    g.fillStyle = '#ff5a5a'; g.font = '900 28px Barlow Condensed, system-ui'; g.fillText(String(i + 1).padStart(2, '0'), 60, y);
     g.fillStyle = '#fff'; fitText(g, b.title, 470, 30, 800); g.fillText(b.title, 116, y);
-    g.fillStyle = '#8e9ab8'; g.font = '600 20px system-ui'; g.fillText(`${b.by}  ${b.bpm} BPM`, 610, y);
+    g.fillStyle = '#8e9ab8'; g.font = '600 20px Barlow Condensed, system-ui'; g.fillText(`${b.by}  ${b.bpm} BPM`, 610, y);
   });
   // right column
   const x = 880;
   if (c.kind === 'album') {
-    g.textAlign = 'center'; g.fillStyle = c.hit ? '#f4c95d' : '#ff5a5a'; g.font = '900 250px system-ui'; g.fillText(c.grade, x + 130, 200);
-    g.font = '800 24px system-ui'; g.fillText(c.hit ? 'GOAL HIT' : 'MISSED THE GOAL', x + 130, 340); g.textAlign = 'left';
+    g.textAlign = 'center'; g.fillStyle = c.hit ? '#e9c46a' : '#ff5a5a'; g.font = '900 250px Barlow Condensed, system-ui'; g.fillText(c.grade, x + 130, 200);
+    g.font = '800 24px Barlow Condensed, system-ui'; g.fillText(c.hit ? 'GOAL HIT' : 'MISSED THE GOAL', x + 130, 340); g.textAlign = 'left';
   } else if (c.mvp) {
-    g.fillStyle = '#ff5a5a'; g.font = '800 20px system-ui'; g.fillText('MOST VALUABLE PRODUCER', x - 40, 236);
-    g.fillStyle = '#fff'; g.font = '900 54px system-ui'; g.fillText(c.mvp.name, x - 40, 290);
-    g.fillStyle = '#8e9ab8'; g.font = '600 22px system-ui'; g.fillText(`${c.mvp.tag}, ${c.mvp.shipped} signed`, x - 40, 334);
+    g.fillStyle = '#ff5a5a'; g.font = '800 20px Barlow Condensed, system-ui'; g.fillText('MOST VALUABLE PRODUCER', x - 40, 236);
+    g.fillStyle = '#fff'; g.font = '900 54px Barlow Condensed, system-ui'; g.fillText(c.mvp.name, x - 40, 290);
+    g.fillStyle = '#8e9ab8'; g.font = '600 22px Barlow Condensed, system-ui'; g.fillText(`${c.mvp.tag}, ${c.mvp.shipped} signed`, x - 40, 334);
   }
   const rows = [['Signed', s2.shipped], ['Sent back', s2.rejected], ['Fired', s2.fired], ['Crash outs', s2.crashouts || 0], ['Rage quits', s2.quits], ['Slaps', s2.slaps]];
-  rows.forEach(([k2, v], i) => { const y = 410 + i * 38; g.fillStyle = '#c5cde3'; g.font = '600 22px system-ui'; g.textAlign = 'left'; g.fillText(k2, x - 40, y); g.textAlign = 'right'; g.fillStyle = '#fff'; g.font = '900 24px system-ui'; g.fillText(v, W - 60, y); });
+  rows.forEach(([k2, v], i) => { const y = 410 + i * 38; g.fillStyle = '#c5cde3'; g.font = '600 22px Barlow Condensed, system-ui'; g.textAlign = 'left'; g.fillText(k2, x - 40, y); g.textAlign = 'right'; g.fillStyle = '#fff'; g.font = '900 24px Barlow Condensed, system-ui'; g.fillText(v, W - 60, y); });
   g.textAlign = 'left';
   if (logoImg.complete && logoImg.naturalWidth) g.drawImage(logoImg, W - 250, 14, 190, 152);
 }

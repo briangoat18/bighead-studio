@@ -18,6 +18,7 @@
 <meta name="twitter:card" content="summary_large_image">
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":"Bighead Studio","alternateName":"Bighead Studio Game","url":"https://killbighead.com/"}</script>
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="theme.css">
 <script type="importmap">{"imports":{"three":"./vendor/three.module.js"}}</script>
 </head>
 <body>
@@ -61,7 +62,8 @@
     <div class="eyebrow">Studio floor</div>
     <img id="start-logo" src="brand/studio-logo.png" alt="Bighead Studio">
     <h1 id="start-title">BIGHEAD MUSIC GROUP</h1>
-    <p class="lede">You are the CEO. Eight producers are making beats right now. Walk the floor, listen in, sign the hits, and yell at the rest on your mic. The weapon wall is on your left for when you crash out.</p>
+    <div class="start-h">You are<br>the <em>CEO.</em></div>
+    <p class="lede">Eight producers are making beats right now. Walk the floor, listen in, sign the hits, and yell at the rest on your mic. The weapon wall is on your left for when you crash out.</p>
     <div class="keys">
       <div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd><span>Walk</span></div>
       <div><kbd>Shift</kbd><span>Run</span></div>
@@ -109,13 +111,14 @@
     <div id="v-deck">
       <button id="d-back" title="Back to the start">|◀</button>
       <button id="d-rw" title="Back 10 seconds">−10</button>
-      <button id="d-play">PLAY</button>
+      <button id="d-play" title="Play or pause">▶</button>
       <button id="d-ff" title="Forward 10 seconds">+10</button>
       <span id="d-now">0:00</span>
       <input id="d-seek" type="range" min="0" max="1000" value="0">
       <span id="d-len">0:00</span>
       <span class="vol">VOL</span><input id="d-vol" type="range" min="0" max="100" value="100">
     </div>
+    <div id="v-acts"></div>
     <div id="v-note"></div>
     <div id="v-chat"></div>
     <div class="sheet-foot" id="v-keys"></div>

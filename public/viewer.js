@@ -9,16 +9,16 @@ const SOUNDS = { fists: 'slap', chicken: 'squeak', bat: 'bonk', pan: 'clang', bl
 const sstep = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
 function drawBubble(g, w, h, str) {
-  g.font = '700 38px system-ui, Helvetica, Arial, sans-serif';
+  g.font = '700 38px Barlow Condensed, system-ui, Helvetica, Arial, sans-serif';
   const words = str.split(' '); const lines = []; let cur = '';
   for (const wd of words) { if (g.measureText(cur + ' ' + wd).width > w - 70 && cur) { lines.push(cur); cur = wd; } else cur = cur ? cur + ' ' + wd : wd; }
   lines.push(cur);
   const use = lines.slice(0, 4);
   const bh = use.length * 44 + 30, top = h - bh - 24;
-  g.fillStyle = '#fffdf5'; g.strokeStyle = '#131c33'; g.lineWidth = 6;
+  g.fillStyle = '#f5f1ea'; g.strokeStyle = '#111114'; g.lineWidth = 6;
   g.beginPath(); g.roundRect(8, top, w - 16, bh, 24); g.fill(); g.stroke();
   g.beginPath(); g.moveTo(w / 2 - 22, top + bh - 3); g.lineTo(w / 2, h - 4); g.lineTo(w / 2 + 22, top + bh - 3); g.fill();
-  g.fillStyle = '#131c33'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillStyle = '#111114'; g.textAlign = 'center'; g.textBaseline = 'middle';
   use.forEach((l, i) => g.fillText(l, w / 2, top + 15 + 22 + i * 44));
 }
 
@@ -78,10 +78,10 @@ export function start(ui) {
       if (sk !== d.signKey) {
         d.signKey = sk;
         d.sign.redraw((g, w, h) => {
-          g.fillStyle = '#0f1424'; g.fillRect(0, 0, w, h); g.textAlign = 'center'; g.textBaseline = 'middle';
-          if (!p) { g.fillStyle = '#ff6a3d'; g.font = '800 60px system-ui'; g.fillText('OPEN DESK', w / 2, h / 2); return; }
-          g.fillStyle = '#fff'; g.font = '800 72px system-ui'; g.fillText(p[0], w / 2, 64);
-          g.fillStyle = p[3] === 'reported' ? '#f4c95d' : '#b9c3e0'; g.font = '600 38px system-ui';
+          g.fillStyle = '#0e0e11'; g.fillRect(0, 0, w, h); g.textAlign = 'center'; g.textBaseline = 'middle';
+          if (!p) { g.fillStyle = '#ff6a3d'; g.font = '800 60px Barlow Condensed, system-ui'; g.fillText('OPEN DESK', w / 2, h / 2); return; }
+          g.fillStyle = '#fff'; g.font = '800 72px Barlow Condensed, system-ui'; g.fillText(p[0], w / 2, 64);
+          g.fillStyle = p[3] === 'reported' ? '#e9c46a' : '#c9c6cf'; g.font = '600 38px Barlow Condensed, system-ui';
           g.fillText(p[3] === 'reported' ? 'Beat ready for review' : p[3] === 'waiting' ? 'Signed. Picking the next one' : p[2] ? 'Viewer' : 'Staff producer', w / 2, 132);
         });
       }
@@ -96,10 +96,10 @@ export function start(ui) {
       if (lastStatus === 'waiting') { ui.top('SIGNED. You keep the desk. Send your next beat'); ui.next(true); sfx('cash'); }
       else { ui.top('Your beat is on your desk. Bighead decides'); ui.next(false); }
       desks[you].screen.redraw((g, w, h) => {
-        g.fillStyle = '#0a0f1b'; g.fillRect(0, 0, w, h); g.textAlign = 'center'; g.textBaseline = 'middle';
-        g.fillStyle = lastStatus === 'waiting' ? '#6ff0b4' : '#f4c95d'; g.font = '800 ' + Math.round(h * 0.13) + 'px system-ui'; g.fillText(lastStatus === 'waiting' ? 'SIGNED' : 'READY FOR THE BOSS', w / 2, h * 0.32);
-        g.fillStyle = '#fff'; g.font = '700 ' + Math.round(h * 0.1) + 'px system-ui'; g.fillText((title || 'Your beat').slice(0, 26), w / 2, h * 0.55);
-        g.fillStyle = '#8f9bb8'; g.font = '600 ' + Math.round(h * 0.07) + 'px system-ui'; g.fillText(lastStatus === 'waiting' ? 'Send the next one' : 'by ' + mine[0], w / 2, h * 0.75);
+        g.fillStyle = '#0a0a0d'; g.fillRect(0, 0, w, h); g.textAlign = 'center'; g.textBaseline = 'middle';
+        g.fillStyle = lastStatus === 'waiting' ? '#39d98a' : '#e9c46a'; g.font = '800 ' + Math.round(h * 0.13) + 'px Barlow Condensed, system-ui'; g.fillText(lastStatus === 'waiting' ? 'SIGNED' : 'READY FOR THE BOSS', w / 2, h * 0.32);
+        g.fillStyle = '#fff'; g.font = '700 ' + Math.round(h * 0.1) + 'px Barlow Condensed, system-ui'; g.fillText((title || 'Your beat').slice(0, 26), w / 2, h * 0.55);
+        g.fillStyle = '#9a97a0'; g.font = '600 ' + Math.round(h * 0.07) + 'px Barlow Condensed, system-ui'; g.fillText(lastStatus === 'waiting' ? 'Send the next one' : 'by ' + mine[0], w / 2, h * 0.75);
       });
     }
   }
