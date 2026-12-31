@@ -767,7 +767,7 @@ function fuse(node) {
 // ---------- people ----------
 const BLOB_GEO = new THREE.CircleGeometry(0.5, 24);
 const BLOB_MAT = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.28, depthWrite: false });
-function faceTexture(skinHex, kind) {
+function faceTexture(skinHex, kind, eye) {
   return textTexture(256, 128, (g, w, h) => {
     g.fillStyle = css(skinHex); g.fillRect(0, 0, w, h);
     const cx = 192, ey = 56;
@@ -782,7 +782,8 @@ function faceTexture(skinHex, kind) {
       } else {
         const big = kind === 'scared';
         g.fillStyle = '#fff'; g.beginPath(); g.ellipse(x, ey, big ? 9.5 : 7.5, big ? 12 : 9.5, 0, 0, 7); g.fill();
-        g.fillStyle = '#1a1210'; g.beginPath(); g.arc(x, ey + (big ? 0 : 1), big ? 2.8 : 4.6, 0, 7); g.fill();
+        if (eye != null) { g.fillStyle = css(eye); g.beginPath(); g.arc(x, ey + (big ? 0 : 1), big ? 4.2 : 5.4, 0, 7); g.fill(); }
+        g.fillStyle = '#1a1210'; g.beginPath(); g.arc(x, ey + (big ? 0 : 1), eye != null ? 2.6 : big ? 2.8 : 4.6, 0, 7); g.fill();
         g.fillStyle = '#fff'; g.beginPath(); g.arc(x + 1.5, ey - 1.5, 1.4, 0, 7); g.fill();
       }
       // brows
@@ -846,7 +847,7 @@ export function makeActor(look, o = {}) {
   // every producer gets a build: shoulder, chest, waist and hip widths, depth, limb thickness, height
   const B = (o.build && BUILDS.find((b) => b.k === o.build)) || pick(BUILDS);
   const fit = o.fit || pick(['hoodie', 'hoodie', 'tee', 'tee', 'jacket', 'long', 'jersey']);
-  const shorts = o.fit ? false : r() < 0.22, chain = o.fit ? false : r() < 0.35;
+  const shorts = o.shorts != null ? o.shorts : o.fit ? false : r() < 0.22, chain = o.fit ? false : r() < 0.35;
   const sleeve = fit === 'tee' ? 'short' : fit === 'jersey' ? 'none' : 'long';
   const inner = mat(pick([0xf1f1f1, 0x1c1c22, 0xb3121c]), { roughness: 0.9 });
   // everything above the hips sits in one group, so height and leaning are a single move
@@ -871,10 +872,14 @@ export function makeActor(look, o = {}) {
   cyl(0.05, 0.058, 0.11, skin, 0, Y(1.25), 0.012, upper, 12);
   if (chain) { const ch = mesh(new THREE.TorusGeometry(0.085, 0.007, 6, 22), M.gold, 0, Y(1.16), -0.03, upper); ch.rotation.x = 1.15; }
   // two sets of legs: bent for sitting, jointed for walking
-  const shoeM = mat(pick([0xe9e9ee, 0x1c1c22, 0x1c1c22, 0xb3121c, 0x6b4a2e]), { roughness: 0.6 });
+  const shoeM = mat(o.shoeColor != null ? o.shoeColor : pick([0xe9e9ee, 0x1c1c22, 0x1c1c22, 0xb3121c, 0x6b4a2e]), { roughness: 0.6 });
   const sockM = mat(0xf1f1f1, { roughness: 1 });
   const lower = shorts ? skin : pants, L = B.limb, hw = 0.098 * B.hip;
-  const shoe = (x, y, z, parent) => { rbox(0.105, 0.075, 0.25, 0.034, shoeM, x, y, z, parent); const toe = ball(0.052, shoeM, x, y - 0.004, z - 0.1, parent, 10); toe.scale.set(1, 0.72, 1.2); box(0.11, 0.022, 0.255, M.white, x, y - 0.04, z, parent, false); };
+  const shoe = (x, y, z, parent) => {
+    if (o.shoe === 'slides') { box(0.11, 0.03, 0.255, shoeM, x, y - 0.035, z, parent, false); rbox(0.095, 0.06, 0.21, 0.028, skin, x, y, z - 0.005, parent); rbox(0.115, 0.058, 0.09, 0.02, shoeM, x, y + 0.01, z - 0.05, parent); return; }
+    if (o.shoe === 'high') cyl(0.06, 0.056, 0.1, shoeM, x, y + 0.075, z + 0.05, parent, 10);
+    if (o.shoe === 'boots') { cyl(0.064, 0.058, 0.17, shoeM, x, y + 0.11, z + 0.05, parent, 10); box(0.118, 0.03, 0.262, M.dark, x, y - 0.052, z, parent, false); }
+    rbox(0.105, 0.075, 0.25, 0.034, shoeM, x, y, z, parent); const toe = ball(0.052, shoeM, x, y - 0.004, z - 0.1, parent, 10); toe.scale.set(1, 0.72, 1.2); box(0.11, 0.022, 0.255, M.white, x, y - 0.04, z, parent, false); };
   const sit = new THREE.Group(); body.add(sit);
   const stand = new THREE.Group(); stand.visible = false; body.add(stand);
   const legs = [], shins = [];
@@ -912,7 +917,7 @@ export function makeActor(look, o = {}) {
     arms.push(arm); fores.push(fore);
   }
   const head = new THREE.Group(); head.position.set(0, Y(1.395), 0); head.scale.set(0.86, 0.86 / B.h, 0.86); upper.add(head);
-  const faces = { idle: faceTexture(skinHex, 'idle'), ow: faceTexture(skinHex, 'ow'), scared: faceTexture(skinHex, 'scared'), happy: faceTexture(skinHex, 'happy') };
+  const faces = { idle: faceTexture(skinHex, 'idle', o.eyes), ow: faceTexture(skinHex, 'ow', o.eyes), scared: faceTexture(skinHex, 'scared', o.eyes), happy: faceTexture(skinHex, 'happy', o.eyes) };
   const R = 0.158;
   const headMesh = mesh(new THREE.SphereGeometry(R, 32, 24), new THREE.MeshStandardMaterial({ map: faces.idle, roughness: 0.7 }), 0, 0, 0, head);
   headMesh.scale.set(0.92, 1.08, 0.98);
@@ -920,21 +925,28 @@ export function makeActor(look, o = {}) {
   for (const s of [-1, 1]) ball(0.035, skin, s * 0.15, -0.01, 0.01, head, 10);
   const style = o.hairStyle != null ? o.hairStyle : Math.floor(r() * 7);
   const crop = (cover, tilt, m = hair, extra = 0.012) => { const h = mesh(new THREE.SphereGeometry(R + extra, 26, 16, 0, Math.PI * 2, 0, Math.PI * cover), m, 0, 0.012, 0.012, head); h.rotation.x = tilt; h.scale.set(0.97, 1.05, 1.02); return h; };
+  const hatOn = o.hat === 'cap' || o.hat === 'beanie' || o.hat === 'bucket', bare = o.hat ? o.hat !== 'phones' : o.bare;
   let bandR = R + 0.03;
   if (style === 0) crop(0.5, 0.5);
+  else if (style === 1 && hatOn) crop(0.56, 0.6, hair, 0.02);
   else if (style === 1) { const af = ball(0.205, hair, 0, 0.085, 0.05, head, 20); af.scale.set(1.08, 0.95, 1); crop(0.5, 0.55); bandR = 0; }
+  else if (style === 7) { crop(0.5, 0.5); for (const s of [-1, 1]) for (let k = 0; k < 5; k++) ball(0.03 - k * 0.002, hair, s * (0.142 - k * 0.004), -0.05 - k * 0.048, 0.035, head, 8); }
   else if (style === 2) { crop(0.5, 0.5); ball(0.085, hair, 0, 0.16, 0.1, head, 14); }
   else if (style === 3) { crop(0.52, 0.55); const dr = cap(0.13, 0.2, hair, 0, -0.1, 0.1, head); dr.scale.set(1.1, 1, 0.55); }
   else if (style === 4) { const cm = mat(pick([0x1c1c22, 0xd24b3a, 0xf1f1f1, 0x2a51c9, 0x2f7f6a])); crop(0.47, 0.12, cm, 0.016); const br = rbox(0.22, 0.02, 0.17, 0.008, cm, 0, 0.05, -0.2, head); br.rotation.x = 0.12; crop(0.62, 0.95, hair, 0.006); }
   else if (style === 5) { const bm = mat(pick([0xe2542f, 0x2f7f6a, 0x23242b, 0xe8b93a, 0x8a3fb0]), { roughness: 1 }); crop(0.5, 0.2, bm, 0.02); const fold = mesh(new THREE.TorusGeometry(R + 0.012, 0.028, 8, 28), bm, 0, 0.035, 0.006, head); fold.rotation.x = Math.PI / 2 + 0.2; }
   else crop(0.45, 0.45, mat(skinHex * 1, { roughness: 0.9, color: new THREE.Color(skinHex).multiplyScalar(0.55) }), 0.004);
+  // a hat picked in the character builder, in the colour of their top
+  if (o.hat === 'cap') { crop(0.47, 0.12, top, 0.024); const br = rbox(0.22, 0.02, 0.17, 0.008, top, 0, 0.05, -0.205, head); br.rotation.x = 0.12; }
+  else if (o.hat === 'beanie') { crop(0.5, 0.2, top, 0.028); const fold = mesh(new THREE.TorusGeometry(R + 0.02, 0.028, 8, 28), top, 0, 0.035, 0.006, head); fold.rotation.x = Math.PI / 2 + 0.2; }
+  else if (o.hat === 'bucket') { crop(0.4, 0.06, top, 0.026); cyl(R + 0.035, R + 0.105, 0.055, top, 0, 0.055, 0.012, head, 24); }
   // headphones
   const cupM = mat(0x16171c, { roughness: 0.35 });
-  if (!o.bare) for (const s of [-1, 1]) {
+  if (!bare) for (const s of [-1, 1]) {
     const cu = cyl(0.066, 0.066, 0.055, cupM, s * (R + 0.012), -0.005, 0.005, head, 18); cu.rotation.z = Math.PI / 2;
     const rg = mesh(new THREE.TorusGeometry(0.05, 0.008, 6, 20), mat(accent, { roughness: 0.4 }), s * (R + 0.042), -0.005, 0.005, head); rg.rotation.y = Math.PI / 2;
   }
-  if (o.bare) { /* no headphones */ } else if (bandR) mesh(new THREE.TorusGeometry(bandR, 0.016, 8, 24, Math.PI), cupM, 0, 0, 0.005, head);
+  if (bare) { /* no headphones */ } else if (bandR) mesh(new THREE.TorusGeometry(bandR, 0.016, 8, 24, Math.PI), cupM, 0, 0, 0.005, head);
   else { const nb = mesh(new THREE.TorusGeometry(R + 0.02, 0.014, 8, 24, Math.PI), cupM, 0, -0.03, 0.01, head); nb.rotation.x = Math.PI / 2; }
   headMesh.userData.dyn = true;
   for (const part of [chair, body, upper, sit, head, ...arms, ...fores, ...legs, ...shins]) fuse(part);

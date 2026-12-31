@@ -64,7 +64,7 @@
   input[type=url] { width: 100%; padding: 12px; font-size: 16px; background: #0a0506; color: #fff; border: 1px solid var(--line); }
   #v-next input[type=url] { margin-top: 8px; }
   #who { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; padding: 12px 14px; margin-bottom: 4px; border: 1px solid var(--line); border-radius: 12px; font-size: 13px; }
-  #who[hidden], #auth[hidden], #form[hidden], #a-name-row[hidden] { display: none; }
+  #who[hidden], #auth[hidden], #form[hidden], #a-name-row[hidden], #builder[hidden] { display: none; }
   #who b { font-size: 15px; } #who span { flex: 1; color: var(--dim); } #who a { color: var(--dim); }
   #a-msg { min-height: 20px; margin-top: 12px; text-align: center; font-size: 14px; font-weight: 600; color: #ff7b84; }
   input[type=password] { width: 100%; padding: 12px; font-size: 16px; background: #0a0506; color: #fff; border: 1px solid var(--line); }
@@ -111,7 +111,9 @@
     <small>One account. Your name and your record follow you to every session.</small>
   </div>
   <div id="who" hidden></div>
+  <div id="builder" hidden></div>
   <div id="form">
+  <button type="button" id="char-btn">BUILD YOUR CHARACTER</button>
   <label for="room">Room code</label>
   <input id="room" type="text" maxlength="8" autocomplete="off" placeholder="From the stream">
   <label for="name">Your producer name</label>
@@ -196,14 +198,34 @@ $('n-send').addEventListener('click', async () => {
   const f = lk ? { name: lk.what, size: 0, type: '' } : $('n-file').files[0]; if (!f || !liveConn) return; if (f.size > 20e6) { hud.top('That file is over 20 MB'); return; }
   const t = $('n-title').value.trim() || f.name.replace(/\.[^.]+$/, '');
   $('n-send').disabled = true; hud.top('Sending your next submission');
-  await sendFile(liveConn, { name: $('name').value.trim(), title: t, yt: lk ? lk.yt : '', link: lk ? lk.link : '' }, f, (q) => { $('n-send').textContent = 'SENDING ' + Math.round(q * 100) + '%'; });
+  await sendFile(liveConn, { name: $('name').value.trim(), title: t, yt: lk ? lk.yt : '', link: lk ? lk.link : '', char: myChar }, f, (q) => { $('n-send').textContent = 'SENDING ' + Math.round(q * 100) + '%'; });
   $('n-send').disabled = false; $('n-send').textContent = 'SEND THE NEXT ONE'; $('n-file').value = ''; $('n-yt').value = ''; $('n-title').value = ''; hud.next(false); if (view) view.title(t);
 });
+// ---------- your character ----------
+let myChar = '', building = false, closeBuilder = null;
+try { myChar = localStorage.getItem('bhs_char') || ''; } catch (e) { /* private mode */ }
+function charBtn() { $('char-btn').textContent = myChar ? 'EDIT YOUR CHARACTER' : 'BUILD YOUR CHARACTER'; }
+async function openBuilder(first) {
+  if (building) return;
+  building = true; $('form').hidden = true; $('builder').hidden = false;
+  const done = () => { building = false; if (closeBuilder) closeBuilder(); closeBuilder = null; $('builder').hidden = true; showAccount(); charBtn(); };
+  try {
+    const b = await import('./builder.js');
+    closeBuilder = b.mount($('builder'), { char: myChar, name: $('name').value.trim() || (me && me.name) || '', onCancel: first ? null : done, onSave: async (code) => {
+      myChar = code; try { localStorage.setItem('bhs_char', code); } catch (e) { /* private mode */ }
+      if (acct && acct.API && me) { const r = await acct.call('POST', '/api/me', { char: code }); if (r && r.user) me = r.user; }
+      done();
+    } });
+  } catch (e) { done(); }
+}
+$('char-btn').addEventListener('click', () => openBuilder(false));
+charBtn();
 // ---------- accounts (only when the studio runs an accounts server) ----------
 let acct = null, me = null, authMode = 'in';
 function showAccount() {
   const on = !!(acct && acct.API);
-  $('auth').hidden = !on || !!me; $('form').hidden = on && !me; $('who').hidden = !on || !me;
+  $('auth').hidden = !on || !!me; $('form').hidden = (on && !me) || building; $('who').hidden = !on || !me;
+  if (on && me && me.char) myChar = me.char; charBtn();
   if (on && me) {
     $('name').value = me.name; $('name').readOnly = true;
     const rec = [me.signed ? me.signed + ' signed' : '', me.sentHome ? me.sentHome + ' sent home' : '', me.fired ? me.fired + ' fired' : ''].filter(Boolean).join(' · ') || 'No verdicts yet';
@@ -220,6 +242,7 @@ async function authGo() {
   $('a-go').disabled = false;
   if (r.error) { $('a-msg').textContent = r.error; return; }
   $('a-pass').value = ''; me = r.user; showAccount();
+  if (authMode === 'up' && !me.char) openBuilder(true); // a new account builds its character once, then goes straight to sending
 }
 $('a-go').addEventListener('click', authGo);
 for (const id of ['a-email', 'a-pass', 'a-name']) $(id).addEventListener('keydown', (e) => { if (e.key === 'Enter') authGo(); });
@@ -265,7 +288,7 @@ function connect(again) {
         J.entry = r.entry.id;
       }
       note(again ? 'Back in. Sending your submission again' : 'Sending your submission'); $('bar').style.display = 'block';
-      await sendFile(conn, { paidAs, name: J.name, yt: J.yt, link: J.link, title: J.title, entry: J.entry }, J.file, (f) => { $('bar').firstChild.style.width = Math.round(f * 100) + '%'; });
+      await sendFile(conn, { paidAs, name: J.name, yt: J.yt, link: J.link, title: J.title, entry: J.entry, char: myChar }, J.file, (f) => { $('bar').firstChild.style.width = Math.round(f * 100) + '%'; });
       if (!again) say('Sent. Waiting for the studio to load it');
     };
     conn.on('open', () => { clearTimeout(timer); J.tries = 0; if (liveConn) liveConn = conn; });
