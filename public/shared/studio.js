@@ -5,6 +5,7 @@
 
 import { generateBeat, sanitizeBeat, STYLES } from './beat.js';
 import { offlineChat, applyTweak } from './offline.js';
+import { clean } from './clean.js';
 
 export const STAGES = ['Digging for sounds', 'Programming drums', 'Tuning the 808', 'Writing the melody', 'Mixing down'];
 const STAGE_SHARE = [0.12, 0.26, 0.2, 0.27, 0.15];
@@ -66,6 +67,7 @@ const money = (n) => '$' + Math.round(n).toLocaleString('en-US');
 
 const say = (k) => LINES[k][Math.floor(Math.random() * LINES[k].length)];
 
+// every word a fan types passes through the filter in clean.js
 export class Studio {
   // brain(job) resolves to { beat, reply } or throws. May be null for backup only.
   constructor({ brain = null, workSeconds = 75, seats = 8, saved = null, onShip = null, onChange = null } = {}) {
@@ -146,7 +148,7 @@ export class Studio {
   }
 
   startBeat(p, mode, feedback = '') {
-    if (p.sub) { if (this.s.seats[p.seat] === p) this.s.seats[p.seat] = { empty: true, hireAt: Date.now() + 2500 }; return; } // a viewer's turn is over
+    if (p.sub) { p.beat = null; p.status = 'waiting'; p.ready = false; return; } // a signed viewer keeps the desk and can send another beat
     const prev = p.beat;
     const job = ++p.job || (p.job = 1);
     p.status = mode === 'revise' ? 'revising' : 'working';
@@ -370,8 +372,9 @@ export class Studio {
       return { ok: true };
     }
     if (type === 'submit') {
-      const name = String(payload.name || '').replace(/[^A-Za-z0-9_ ]/g, '').trim().slice(0, 20) || 'Viewer';
-      const title = String(payload.title || '').replace(/[<>]/g, '').trim().slice(0, 40) || 'Untitled';
+      let name = clean(String(payload.name || '').slice(0, 20)).replace(/[^A-Za-z0-9_ *]/g, '').trim() || 'Viewer';
+      if (name.includes('****')) name = 'Viewer ' + (this.s.nextId % 1000); // a vulgar name is not shown at all
+      const title = clean(String(payload.title || '').slice(0, 40)) || 'Untitled';
       if (this.s.subs.length >= 64 || !payload.clip) return { ok: false };
       this.s.subs.push({ name, title, clip: String(payload.clip).slice(0, 40), seconds: Number(payload.seconds) || 0 });
       const free = this.s.seats.find((x) => x.empty); if (free) free.hireAt = Math.min(free.hireAt, Date.now() + 800);
@@ -415,6 +418,23 @@ export class Studio {
       this.leave(p, 'fired', ['Wait, play it one more time!', 'You did not even get to the drop.', 'Fair. I will be back with a better one.', 'My mom said it was good.'][Math.floor(Math.random() * 4)]);
       this.s.seats[p.seat].hireAt = Date.now() + 3000;
       this.changed();
+      return { ok: true };
+    }
+    if (type === 'vsay') { // a viewer typing from their seat: it shows up over their head
+      if (!p.sub || Date.now() - (p.saidAt || 0) < 1200) return { ok: false };
+      const t = clean(String(payload.text || '').slice(0, 70));
+      if (!t) return { ok: false };
+      p.saidAt = Date.now(); this.speak(p, t); this.event('reply', p, t); this.changed();
+      return { ok: true };
+    }
+    if (type === 'resubmit') {
+      if (!p.sub || p.status !== 'waiting' || !payload.clip) return { ok: false };
+      const row = '.'.repeat(64), title = clean(String(payload.title || '').slice(0, 40)) || 'Untitled';
+      p.beatNo++; p.status = 'reported'; p.ready = true;
+      p.beat = { id: 'sub_' + p.id + '_' + p.beatNo, title, bpm: 120, key: 'audio file', swing: 0, bars: 4, clip: String(payload.clip).slice(0, 40), seconds: Number(payload.seconds) || 0,
+        drums: { kick: row, snare: row, clap: row, hat: row, openhat: row, perc: row, cowbell: row }, bass: [], melody: { sound: 'bell', notes: [] }, chords: { sound: 'pad', notes: [] },
+        note: 'Sent in by ' + p.name + '. Beat number ' + p.beatNo + ' from this seat.', by: p.name, style: 'Viewer beat', madeAt: Date.now(), brain: 'viewer' };
+      this.speak(p, 'Got another one for you, boss.'); this.event('ready', p, p.line); this.changed();
       return { ok: true };
     }
     if (p.sub && type === 'fire') this.score(p, payload.how === 'weapon' ? 'knocked out' : 'fired');
@@ -482,7 +502,7 @@ export class Studio {
       this.s.vault.unshift(beat);
       if (this.s.vault.length > 60) this.s.vault.pop();
       if (this.onShip) { try { this.onShip(beat); } catch (e) { /* keep the studio running */ } }
-      this.speak(p, say('approved'));
+      this.speak(p, p.sub ? ['SIGNED! Let me send you another.', 'I knew it. Hold on, I have more.', 'Thank you boss. One more coming.'][Math.floor(Math.random() * 3)] : say('approved'));
       this.event('approved', p, beat.title);
       this.startBeat(p, 'new');
     } else if (type === 'reject' && p.beat) {
@@ -528,7 +548,7 @@ export class Studio {
         }
         return {
           seat: i, id: p.id, name: p.name, viewer: !!p.viewer, sub: !!p.sub, rival: p.rival || '', tag: p.tag, style: p.style, look: p.look, status: p.status, stage: p.stage,
-          stageName: working ? STAGES[p.stage] : 'Ready for review', progress, morale: p.morale, shipped: p.shipped,
+          stageName: working ? STAGES[p.stage] : p.status === 'waiting' ? 'Picking their next beat' : 'Ready for review', progress, morale: p.morale, shipped: p.shipped,
           rejected: p.rejected, beatNo: p.beatNo, line: p.line, lineAt: p.lineAt, brain: p.brain, rush: !!p.rush,
           // while working you only hear the layers that are "done" so far
           layers: working ? (p.ready ? p.stage : 0) : 4,

@@ -165,6 +165,12 @@ Sign it, send it home, or fire them like anyone else. The Tab screen keeps a sco
 
 The room lives in the open game tab. Reloading the game closes it, so open a new room and share the new link. Needs internet. The connection is set up through the free public PeerJS service; files are not stored anywhere.
 
+### What the fan sees
+
+Once let in, the fan's page turns into a 3D seat in the studio. They get a walk in cut scene to their desk, then sit with their own monitor in front of them. They can drag to look around and see the other fans, and they see Bighead (with a very big head) walking the floor wherever he really is in the game. They have no mic. They type short lines, or tap quick ones, and the text shows over their head in Bighead's game. Hits land on their screen. If Bighead signs their beat they keep the desk and can send another one. If he sends them home or fires them, they get a verdict screen.
+
+All fan text, producer names and beat titles go through a strict filter (`public/shared/clean.js`). Anything vulgar, including disguised spellings, shows as `****`.
+
 ### Paid seats
 
 On the Tab screen, type a **Seat price** and paste a **Payment link** (a Stripe payment link, PayPal.me, Cash App or similar that belongs to you). Viewers then see the price and a pay button before they can send, and type the name or email they paid with. Each one waits at the door on the Tab screen until you or a mod checks the payment and clicks **Paid, let in** or **Turn away**. The game does not take or verify money itself. Set the price to 0 to make seats free again.

@@ -813,14 +813,14 @@ const BUILDS = [
   { k: 'curvy', sh: 0.9, ch: 0.98, wa: 0.78, hip: 1.14, dp: 0.95, limb: 0.92, h: 0.96, belly: 0, bust: 1 },
   { k: 'petite', sh: 0.86, ch: 0.9, wa: 0.78, hip: 1.0, dp: 0.88, limb: 0.84, h: 0.92, belly: 0, bust: 0.6 },
 ];
-export function makeActor(look) {
+export function makeActor(look, o = {}) {
   const r = rng(look + 11);
   const pick = (a) => a[Math.floor(r() * a.length)];
-  const skinHex = pick(SKIN);
+  const skinHex = o.skin || pick(SKIN);
   const skin = mat(skinHex, { roughness: 0.65 });
-  const top = mat(pick(TOPS), { roughness: 0.9 });
-  const hair = mat(pick(HAIR), { roughness: 0.85 });
-  const pants = mat(pick([0x20242e, 0x2d3a55, 0x4a4038, 0x15171c, 0x6b7280]), { roughness: 0.9 });
+  const top = mat(o.top || pick(TOPS), { roughness: 0.9 });
+  const hair = mat(o.hair || pick(HAIR), { roughness: 0.85 });
+  const pants = mat(o.pants || pick([0x20242e, 0x2d3a55, 0x4a4038, 0x15171c, 0x6b7280]), { roughness: 0.9 });
   const accent = pick([0xff6a3d, 0x6ff0b4, 0xf4c95d, 0xa99bff, 0xffffff, 0xff4fa3]);
   const hoodie = r() < 0.55, longSleeve = hoodie || r() < 0.4;
   const g = new THREE.Group();
@@ -842,9 +842,9 @@ export function makeActor(look) {
   const pivot = new THREE.Group(); pivot.position.set(0, 0.62, 0); g.add(pivot);
   const body = new THREE.Group(); body.position.set(0, -0.62, 0); pivot.add(body);
   // every producer gets a build: shoulder, chest, waist and hip widths, depth, limb thickness, height
-  const B = pick(BUILDS);
-  const fit = pick(['hoodie', 'hoodie', 'tee', 'tee', 'jacket', 'long', 'jersey']);
-  const shorts = r() < 0.22, chain = r() < 0.35;
+  const B = (o.build && BUILDS.find((b) => b.k === o.build)) || pick(BUILDS);
+  const fit = o.fit || pick(['hoodie', 'hoodie', 'tee', 'tee', 'jacket', 'long', 'jersey']);
+  const shorts = o.fit ? false : r() < 0.22, chain = o.fit ? false : r() < 0.35;
   const sleeve = fit === 'tee' ? 'short' : fit === 'jersey' ? 'none' : 'long';
   const inner = mat(pick([0xf1f1f1, 0x1c1c22, 0xb3121c]), { roughness: 0.9 });
   // everything above the hips sits in one group, so height and leaning are a single move
@@ -916,7 +916,7 @@ export function makeActor(look) {
   headMesh.scale.set(0.92, 1.08, 0.98);
   { const nose = ball(0.024, skin, 0, -0.022, -(R - 0.004), head, 10); nose.scale.set(0.85, 1, 0.9); }
   for (const s of [-1, 1]) ball(0.035, skin, s * 0.15, -0.01, 0.01, head, 10);
-  const style = Math.floor(r() * 7);
+  const style = o.hairStyle != null ? o.hairStyle : Math.floor(r() * 7);
   const crop = (cover, tilt, m = hair, extra = 0.012) => { const h = mesh(new THREE.SphereGeometry(R + extra, 26, 16, 0, Math.PI * 2, 0, Math.PI * cover), m, 0, 0.012, 0.012, head); h.rotation.x = tilt; h.scale.set(0.97, 1.05, 1.02); return h; };
   let bandR = R + 0.03;
   if (style === 0) crop(0.5, 0.5);
@@ -928,17 +928,97 @@ export function makeActor(look) {
   else crop(0.45, 0.45, mat(skinHex * 1, { roughness: 0.9, color: new THREE.Color(skinHex).multiplyScalar(0.55) }), 0.004);
   // headphones
   const cupM = mat(0x16171c, { roughness: 0.35 });
-  for (const s of [-1, 1]) {
+  if (!o.bare) for (const s of [-1, 1]) {
     const cu = cyl(0.066, 0.066, 0.055, cupM, s * (R + 0.012), -0.005, 0.005, head, 18); cu.rotation.z = Math.PI / 2;
     const rg = mesh(new THREE.TorusGeometry(0.05, 0.008, 6, 20), mat(accent, { roughness: 0.4 }), s * (R + 0.042), -0.005, 0.005, head); rg.rotation.y = Math.PI / 2;
   }
-  if (bandR) mesh(new THREE.TorusGeometry(bandR, 0.016, 8, 24, Math.PI), cupM, 0, 0, 0.005, head);
+  if (o.bare) { /* no headphones */ } else if (bandR) mesh(new THREE.TorusGeometry(bandR, 0.016, 8, 24, Math.PI), cupM, 0, 0, 0.005, head);
   else { const nb = mesh(new THREE.TorusGeometry(R + 0.02, 0.014, 8, 24, Math.PI), cupM, 0, -0.03, 0.01, head); nb.rotation.x = Math.PI / 2; }
   headMesh.userData.dyn = true;
   for (const part of [chair, body, upper, sit, head, ...arms, ...fores, ...legs, ...shins]) fuse(part);
   g.traverse((o) => { if (o.isMesh) o.castShadow = false; });
   const blob = new THREE.Mesh(BLOB_GEO, BLOB_MAT); blob.rotation.x = -Math.PI / 2; blob.position.y = 0.012; g.add(blob);
   return { g, chair, pivot, body, upper, head, headMesh, faces, arms, fores, legs, shins, sit, stand, build: B.k, face: 'idle' };
+}
+// ---------- Bighead himself, as the fans see him from their desks ----------
+function bossFace(skinHex, kind) {
+  return textTexture(512, 256, (g, w, h) => {
+    g.fillStyle = css(skinHex); g.fillRect(0, 0, w, h);
+    const cx = 384, ey = 112, ink = '#2b2f3a', dark = '#17120f';
+    g.lineCap = 'round'; g.lineJoin = 'round';
+    // short dark beard along the jaw, a moustache and a soul patch
+    g.fillStyle = dark;
+    g.beginPath(); g.moveTo(cx - 84, 146); g.quadraticCurveTo(cx - 74, 200, cx - 36, 216); g.quadraticCurveTo(cx, 228, cx + 36, 216); g.quadraticCurveTo(cx + 74, 200, cx + 84, 146);
+    g.lineTo(cx + 70, 160); g.quadraticCurveTo(cx + 58, 192, cx + 30, 200); g.quadraticCurveTo(cx, 206, cx - 30, 200); g.quadraticCurveTo(cx - 58, 192, cx - 70, 160); g.closePath(); g.fill();
+    g.beginPath(); g.moveTo(cx - 28, 166); g.quadraticCurveTo(cx, 154, cx + 28, 166); g.lineTo(cx + 24, 173); g.quadraticCurveTo(cx, 164, cx - 24, 173); g.closePath(); g.fill();
+    g.fillRect(cx - 7, 190, 14, 12);
+    // mouth
+    g.fillStyle = '#5a2a2c'; g.strokeStyle = dark; g.lineWidth = 4;
+    if (kind === 'ow') { g.beginPath(); g.ellipse(cx, 178, 13, 15, 0, 0, 7); g.fill(); }
+    else if (kind === 'happy') { g.beginPath(); g.moveTo(cx - 22, 172); g.quadraticCurveTo(cx, 192, cx + 22, 172); g.closePath(); g.fill(); g.fillStyle = '#fff'; g.fillRect(cx - 14, 173, 28, 5); }
+    else { g.strokeStyle = '#b9837a'; g.lineWidth = 6; g.beginPath(); g.moveTo(cx - 17, 177); g.quadraticCurveTo(cx, 183, cx + 17, 176); g.stroke(); }
+    // heavy lidded eyes and thick brows
+    for (const s of [-1, 1]) {
+      const x = cx + s * 34;
+      g.fillStyle = '#fff'; g.beginPath(); g.ellipse(x, ey, 15, kind === 'scared' ? 15 : 9, 0, 0, 7); g.fill();
+      g.fillStyle = '#3a2a1c'; g.beginPath(); g.arc(x, ey + 1, 7, 0, 7); g.fill();
+      g.fillStyle = '#0b0908'; g.beginPath(); g.arc(x, ey + 1, 3.2, 0, 7); g.fill();
+      if (kind !== 'scared') { g.fillStyle = css(skinHex); g.fillRect(x - 17, ey - 16, 34, 10); g.strokeStyle = dark; g.lineWidth = 3; g.beginPath(); g.moveTo(x - 15, ey - 5); g.lineTo(x + 15, ey - 5); g.stroke(); }
+      g.strokeStyle = dark; g.lineWidth = 8; g.beginPath(); g.moveTo(x - s * 19, ey - 26 - (kind === 'ow' ? -6 : 0)); g.lineTo(x + s * 15, ey - 22 - (kind === 'ow' ? 8 : 0)); g.stroke();
+    }
+    // face ink: a word over one brow, a note with a swirl on the other side, small marks by the eyes
+    g.fillStyle = ink; g.font = '700 13px Georgia, serif'; g.textAlign = 'center'; g.fillText('RATCHETS', cx - 40, 74);
+    g.strokeStyle = ink; g.lineWidth = 3.5; g.lineWidth = 3; g.beginPath(); g.arc(cx + 44, 72, 7, 0.4, Math.PI * 1.9); g.stroke();
+    g.beginPath(); g.moveTo(cx + 51, 73); g.lineTo(cx + 56, 56); g.lineTo(cx + 66, 60); g.stroke();
+    g.beginPath(); g.arc(cx + 44, 72, 3, 0, 7); g.fill();
+    g.font = '700 22px Georgia, serif'; g.fillText('2', cx - 66, ey - 8);
+    g.font = 'italic 700 11px Georgia, serif'; g.fillText('smile', cx + 66, ey + 30);
+  }).t;
+}
+function inkTexture(skinHex) { // tattoo sleeves and the throat piece
+  const t = textTexture(128, 128, (g, w, h) => {
+    g.fillStyle = css(skinHex); g.fillRect(0, 0, w, h);
+    g.strokeStyle = 'rgba(38,44,58,.85)'; g.fillStyle = 'rgba(38,44,58,.7)'; g.lineWidth = 3;
+    const rr = rng(77);
+    for (let i = 0; i < 26; i++) { const x = rr() * w, y = rr() * h, q = 6 + rr() * 12; g.beginPath(); if (rr() < 0.5) g.arc(x, y, q, rr() * 6, rr() * 6 + 3.5); else { g.moveTo(x, y); g.lineTo(x + q * 1.4, y + (rr() - 0.5) * 24); g.lineTo(x + q * 0.4, y + q); } rr() < 0.35 ? g.fill() : g.stroke(); }
+  });
+  t.t.wrapS = t.t.wrapT = THREE.RepeatWrapping; return t.t;
+}
+// headScale above 1 is the joke: the fans see a Bighead with a big head.
+// Pushes a round shape toward a rounded box, so the head reads as a block.
+function boxify(geo, R, p = 3.4) {
+  const a = geo.attributes.position, v = new THREE.Vector3();
+  for (let i = 0; i < a.count; i++) { v.fromBufferAttribute(a, i); const len = v.length(); if (!len) continue; v.divideScalar(len); const k = Math.pow(Math.pow(Math.abs(v.x), p) + Math.pow(Math.abs(v.y), p) + Math.pow(Math.abs(v.z), p), -1 / p); v.multiplyScalar(len * k * 0.86); a.setXYZ(i, v.x, v.y, v.z); }
+  a.needsUpdate = true; geo.computeVertexNormals(); return geo;
+}
+export function makeBoss(headScale = 1.85) {
+  const skinHex = 0xe6b998;
+  const a = makeActor(5150, { skin: skinHex, top: 0x121317, pants: 0x1b2333, hair: 0x17120f, build: 'average', fit: 'tee', hairStyle: 0, bare: true });
+  a.chair.visible = false; a.sit.visible = false; a.stand.visible = true;
+  a.faces = { idle: bossFace(skinHex, 'idle'), ow: bossFace(skinHex, 'ow'), scared: bossFace(skinHex, 'scared'), happy: bossFace(skinHex, 'happy') };
+  a.headMesh.material.map = a.faces.idle; a.headMesh.material.needsUpdate = true;
+  a.head.scale.multiplyScalar(headScale); a.head.position.y += 0.05 * headScale;
+  a.headMesh.geometry = boxify(a.headMesh.geometry.clone(), 0.158); a.headMesh.scale.set(1.0, 1.04, 0.96);
+  // the buzz cut sits tight: shrink the hair cap the base body came with
+  a.head.children.filter((m) => m.isMesh && m !== a.headMesh && m.material.color && m.material.color.getHex() === 0x17120f).forEach((m) => a.head.remove(m));
+  const buzz = new THREE.Mesh(new THREE.SphereGeometry(0.158 + 0.0035, 30, 16, 0, Math.PI * 2, 0, Math.PI * 0.34), mat(0x1c1613, { roughness: 1 }));
+  buzz.geometry.rotateX(0.2); boxify(buzz.geometry, 0.16); buzz.scale.set(1.012, 1.052, 0.972); buzz.position.set(0, 0.002, 0.002); a.head.add(buzz);
+  // faded sides and back: a lighter stubble shell that sits lower behind the ears
+  const fade = new THREE.Mesh(new THREE.SphereGeometry(0.158 + 0.002, 30, 16, 0, Math.PI * 2, 0, Math.PI * 0.44), mat(0x3d2f28, { roughness: 1 }));
+  fade.geometry.rotateX(0.5); boxify(fade.geometry, 0.16); fade.scale.set(1.006, 1.046, 0.966); fade.position.set(0, 0.002, 0.003); a.head.add(fade);
+  const ink = new THREE.MeshStandardMaterial({ map: inkTexture(skinHex), roughness: 0.7 });
+  const skinC = new THREE.Color(skinHex).getHex();
+  for (const part of [...a.fores]) part.children.forEach((m) => { if (m.isMesh && m.material.color.getHex() === skinC) m.material = ink; });
+  // throat piece
+  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.06, 0.1, 14, 1, true), ink); neck.position.set(0, 0.632, 0.012); a.upper.add(neck);
+  // silver chain, and red block lettering across the chest
+  const silver = mat(0xd9dde3, { roughness: 0.25, metalness: 0.9 });
+  const ch = new THREE.Mesh(new THREE.TorusGeometry(0.1, 0.008, 6, 26), silver); ch.position.set(0, 0.55, -0.035); ch.rotation.x = 1.2; a.upper.add(ch);
+  const tee = textTexture(256, 128, (g, w, h) => { g.clearRect(0, 0, w, h); g.fillStyle = '#d0202b'; g.font = '900 60px Impact, Arial Black, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('BIGHEAD', w / 2, h / 2); }).t;
+  const pr = new THREE.Mesh(new THREE.PlaneGeometry(0.26, 0.13), new THREE.MeshBasicMaterial({ map: tee, transparent: true })); pr.position.set(0, 0.34, -0.128); pr.rotation.y = Math.PI; pr.rotation.x = 0.06; a.upper.add(pr);
+  for (const arm of a.arms) arm.rotation.x = -0.9;
+  for (const f of a.fores) f.rotation.x = -0.5;
+  return a;
 }
 export function setFace(a, kind) {
   if (a.face === kind) return;

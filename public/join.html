@@ -42,9 +42,46 @@
     input[type=text], input[type=file] { font-size: 16px; padding: 14px 12px; } button { padding: 16px; }
     .row { flex-wrap: wrap; } .row b { min-width: 0; flex-basis: 100%; } .row span { flex-basis: 100%; } .row button { flex: 1; padding: 13px 8px; font-size: 13px; }
   }
+  #scene { position: fixed; inset: 0; width: 100vw; height: 100dvh; display: none; }
+  body.live { padding: 0; overflow: hidden; background: #000; } body.live .card { display: none; } body.live #scene, body.live #hud { display: block; }
+  #hud { display: none; position: fixed; inset: 0; pointer-events: none; font-size: 15px; }
+  #hud > * { pointer-events: auto; }
+  #v-top { position: absolute; top: max(10px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); max-width: 92vw; background: rgba(13,7,8,.86); border: 1px solid var(--line); border-left: 4px solid var(--hot); padding: 9px 14px; font-weight: 700; text-align: center; pointer-events: none; }
+  #v-say { position: absolute; left: 0; right: 0; bottom: 0; padding: 8px 10px max(10px, env(safe-area-inset-bottom)); background: linear-gradient(transparent, rgba(0,0,0,.8) 40%); }
+  #v-chips { display: flex; gap: 6px; overflow-x: auto; margin-bottom: 8px; scrollbar-width: none; }
+  #v-chips button { width: auto; margin: 0; flex: none; padding: 9px 12px; font-size: 13px; letter-spacing: 0; background: rgba(13,7,8,.9); border: 1px solid var(--line); }
+  #v-row { display: flex; gap: 8px; } #v-row input { flex: 1; } #v-row button { width: auto; margin: 0; padding: 0 18px; }
+  #v-mine { position: absolute; left: 50%; bottom: 128px; transform: translateX(-50%); background: #fffdf5; color: #131c33; font-weight: 800; padding: 8px 14px; border-radius: 14px; max-width: 86vw; opacity: 0; transition: opacity .3s; pointer-events: none; }
+  #v-next { display: none; position: absolute; left: 50%; top: 64px; transform: translateX(-50%); width: min(420px, 92vw); background: rgba(13,7,8,.95); border: 1px solid var(--mint); padding: 14px; }
+  #v-next.show { display: block; } #v-next b { color: var(--mint); } #v-next input { margin-top: 8px; } #v-next button { margin-top: 10px; }
+  #v-word { position: absolute; left: 0; right: 0; top: 30%; text-align: center; font: 900 76px Impact, "Arial Black", sans-serif; color: #fff3c4; text-shadow: 0 0 0 #000, 4px 4px 0 #b3121c; opacity: 0; transform: scale(.5) rotate(-6deg); pointer-events: none; }
+  #v-word.pop { animation: pop .9s ease-out; } @keyframes pop { 0% { opacity: 1; transform: scale(.5) rotate(-6deg); } 20% { transform: scale(1.25) rotate(-6deg); } 100% { opacity: 0; transform: scale(1) rotate(-6deg); } }
+  #v-flash { position: absolute; inset: 0; background: #e3131f; opacity: 0; pointer-events: none; } #v-flash.pop { animation: fl .5s ease-out; } @keyframes fl { 0% { opacity: .55; } 100% { opacity: 0; } }
+  .bar { position: absolute; left: 0; right: 0; height: 0; background: #000; transition: height .6s; pointer-events: none; } .bar.t { top: 0; } .bar.b { bottom: 0; } #hud.cine .bar { height: 11vh; } #hud.cine #v-say, #hud.cine #v-next { display: none; }
+  #v-end { display: none; position: absolute; inset: 0; background: rgba(5,3,4,.92); place-items: center; text-align: center; padding: 24px; } #v-end.show { display: grid; }
+  #v-end h2 { font: 900 44px Impact, "Arial Black", sans-serif; letter-spacing: .04em; color: var(--hot); margin: 0 0 8px; } #v-end button { max-width: 320px; }
+  #v-tip { position: absolute; right: 10px; top: 60px; font-size: 12px; color: #d9cfd0; background: rgba(13,7,8,.7); padding: 5px 8px; pointer-events: none; }
 </style>
+<script type="importmap">{"imports":{"three":"./vendor/three.module.js"}}</script>
 </head>
 <body>
+<canvas id="scene"></canvas><canvas id="pong" width="8" height="8" hidden></canvas>
+<div id="hud">
+  <div class="bar t"></div><div class="bar b"></div>
+  <div id="v-flash"></div><div id="v-word"></div>
+  <div id="v-top"></div><div id="v-tip">Drag to look around</div>
+  <div id="v-next"><b>SIGNED.</b> You keep the desk. Send your next beat.
+    <input id="n-title" type="text" maxlength="40" autocomplete="off" placeholder="Beat title">
+    <input id="n-file" type="file" accept="audio/*,.mp3,.wav,.m4a,.ogg,.flac">
+    <button id="n-send">SEND THE NEXT ONE</button>
+  </div>
+  <div id="v-mine"></div>
+  <div id="v-say">
+    <div id="v-chips"><button>no no no keep me</button><button>PLEASE boss</button><button>run it back</button><button>that one is a hit</button><button>not the pan</button><button>I have another one</button><button>thank you boss</button></div>
+    <div id="v-row"><input id="v-text" type="text" maxlength="70" autocomplete="off" placeholder="Say something to Bighead"><button id="v-go">SAY</button></div>
+  </div>
+  <div id="v-end"><div><h2 id="e-title"></h2><p id="e-text"></p><button id="e-again">SEND ANOTHER BEAT</button></div></div>
+</div>
 <div class="card">
   <img src="brand/studio-logo.png" alt="Bighead Studio">
   <h1>Take a desk. Play your beat.</h1>
@@ -76,7 +113,51 @@ const q = new URLSearchParams(location.search);
 if (q.get('room')) $('room').value = q.get('room').toUpperCase();
 $('name').value = localStorage.getItem('bhs_name') || '';
 const say = (text, kind = '') => { const s = $('status'); s.textContent = text; s.className = 'show ' + kind; };
-let busy = false;
+let busy = false, view = null, liveConn = null, pending = [], myTitle = '';
+async function sendFile(conn, meta, file, onProgress) {
+  conn.send({ type: 'beat', ...meta, mime: file.type, size: file.size });
+  const data = new Uint8Array(await file.arrayBuffer()), step = 48000;
+  for (let i = 0; i < data.length; i += step) {
+    conn.send(data.slice(i, i + step)); if (onProgress) onProgress(i / data.length);
+    while (conn.dataChannel && conn.dataChannel.bufferedAmount > 1e6) await new Promise((r) => setTimeout(r, 40));
+  }
+  conn.send({ type: 'end' }); if (onProgress) onProgress(1);
+}
+// ---------- the seat view ----------
+const hud = {
+  title: '',
+  top(t) { $('v-top').textContent = t; },
+  bars(on) { $('hud').classList.toggle('cine', on); },
+  seated() { $('v-tip').style.opacity = 1; setTimeout(() => { $('v-tip').style.display = 'none'; }, 6000); },
+  next(on) { $('v-next').classList.toggle('show', on); },
+  hit(word) { for (const id of ['v-word', 'v-flash']) { const e = $(id); e.classList.remove('pop'); void e.offsetWidth; e.classList.add('pop'); } $('v-word').textContent = word; },
+  end(r) { $('e-title').textContent = r.toUpperCase(); $('e-text').textContent = r === 'sent home' ? 'Bighead passed on that one. Come back with a better beat.' : 'Bighead threw you out of the building. Come back with a better beat.'; $('v-end').classList.add('show'); },
+};
+function goLive(conn) {
+  if (liveConn) return; liveConn = conn;
+  document.body.classList.add('live'); hud.title = myTitle;
+  import('./viewer.js').then((m) => { view = m.start(hud); pending.forEach((d) => route(d)); pending = []; }).catch(() => { document.body.classList.remove('live'); say('You are at a desk on the studio floor. Watch the stream', 'good'); });
+}
+function route(d) { if (!view) { if (d.type === 'w') pending = pending.filter((x) => x.type !== 'w'); pending.push(d); return; } if (d.type === 'w') view.world(d); else if (d.type === 'fx') view.fx(d); else if (d.type === 'result') view.result(d.result); }
+let saidAt = 0, cleanFn = (t) => t;
+import('./shared/clean.js').then((m) => { cleanFn = m.clean; }).catch(() => {});
+function speak(text) {
+  text = String(text || '').trim().slice(0, 70); if (!text || !liveConn || Date.now() - saidAt < 1300) return;
+  saidAt = Date.now(); liveConn.send({ type: 'say', text });
+  const m = $('v-mine'); m.textContent = cleanFn(text); m.style.opacity = 1; clearTimeout(m.t); m.t = setTimeout(() => { m.style.opacity = 0; }, 3500);
+  $('v-text').value = '';
+}
+$('v-go').addEventListener('click', () => speak($('v-text').value));
+$('v-text').addEventListener('keydown', (e) => { if (e.key === 'Enter') speak($('v-text').value); });
+$('v-chips').addEventListener('click', (e) => { if (e.target.tagName === 'BUTTON') speak(e.target.textContent); });
+$('e-again').addEventListener('click', () => location.reload());
+$('n-send').addEventListener('click', async () => {
+  const f = $('n-file').files[0]; if (!f || !liveConn) return; if (f.size > 20e6) { hud.top('That file is over 20 MB'); return; }
+  const t = $('n-title').value.trim() || f.name.replace(/\.[^.]+$/, '');
+  $('n-send').disabled = true; hud.top('Sending your next beat');
+  await sendFile(liveConn, { name: $('name').value.trim(), title: t }, f, (q) => { $('n-send').textContent = 'SENDING ' + Math.round(q * 100) + '%'; });
+  $('n-send').disabled = false; $('n-send').textContent = 'SEND THE NEXT ONE'; $('n-file').value = ''; $('n-title').value = ''; hud.next(false); if (view) view.title(t);
+});
 $('send').addEventListener('click', () => {
   if (busy) return;
   const room = $('room').value.trim().toUpperCase().replace(/[^A-Z0-9]/g, ''), name = $('name').value.trim(), title = $('title').value.trim(), file = $('file').files[0];
@@ -85,6 +166,7 @@ $('send').addEventListener('click', () => {
   if (!file) return say('Choose your beat file', 'bad');
   if (file.size > 20e6) return say('That file is over 20 MB. Bounce an MP3 instead', 'bad');
   localStorage.setItem('bhs_name', name);
+  myTitle = title || file.name.replace(/\.[^.]+$/, '');
   busy = true; $('send').disabled = true; say('Connecting to the studio');
   const peer = new Peer();
   const fail = (text) => { say(text, 'bad'); busy = false; $('send').disabled = false; try { peer.destroy(); } catch (e) { /* gone */ } };
@@ -92,19 +174,7 @@ $('send').addEventListener('click', () => {
   peer.on('error', (e) => { clearTimeout(timer); fail(e.type === 'peer-unavailable' ? 'No room with that code is open right now' : 'Connection problem. Try again'); });
   peer.on('open', () => {
     const conn = peer.connect('bhstudio-' + room, { reliable: true });
-    const upload = async () => {
-      say('Sending your beat'); $('bar').style.display = 'block';
-      conn.send({ type: 'beat', paidAs: $('paidas').value.trim(), name, title: title || file.name.replace(/\.[^.]+$/, ''), mime: file.type, size: file.size });
-      const data = new Uint8Array(await file.arrayBuffer()), step = 48000;
-      for (let i = 0; i < data.length; i += step) {
-        conn.send(data.slice(i, i + step));
-        $('bar').firstChild.style.width = Math.round((i / data.length) * 100) + '%';
-        while (conn.dataChannel && conn.dataChannel.bufferedAmount > 1e6) await new Promise((r) => setTimeout(r, 40));
-      }
-      conn.send({ type: 'end' });
-      $('bar').firstChild.style.width = '100%';
-      say('Sent. Waiting for the studio to load it');
-    };
+    const upload = async () => { say('Sending your beat'); $('bar').style.display = 'block'; await sendFile(conn, { paidAs: $('paidas').value.trim(), name, title: title || file.name.replace(/\.[^.]+$/, '') }, file, (f) => { $('bar').firstChild.style.width = Math.round(f * 100) + '%'; }); say('Sent. Waiting for the studio to load it'); };
     conn.on('open', () => clearTimeout(timer));
     conn.on('data', (d) => {
       if (!d || !d.type) return;
@@ -121,11 +191,13 @@ $('send').addEventListener('click', () => {
       }
       if (d.type === 'door') return say('Sent. The studio is checking your payment. Keep this page open', 'good');
       if (d.type === 'queued') say(d.ahead > 1 ? 'You are in line. ' + (d.ahead - 1) + ' ahead of you. Keep this page open' : 'You are next up. Keep this page open', 'good');
-      else if (d.type === 'seated') say('You are at a desk on the studio floor. Watch the stream', 'good');
+      else if (d.type === 'seated') { say('You are at a desk on the studio floor. Watch the stream', 'good'); goLive(conn); }
+      else if (d.type === 'w' || d.type === 'fx') { if (!liveConn && d.type === 'w') goLive(conn); route(d); }
+      else if (liveConn && d.type === 'result') route(d);
       else if (d.type === 'result') { say(d.result === 'signed' ? 'SIGNED. The boss signed your beat' : 'Verdict: ' + d.result + '. Come back with a better one', d.result === 'signed' ? 'good' : 'bad'); busy = false; $('send').disabled = false; }
       else if (d.type === 'error') fail(d.text || 'The studio could not read that file');
     });
-    conn.on('close', () => { if (busy) { say('The studio closed the room', 'bad'); busy = false; $('send').disabled = false; } });
+    conn.on('close', () => { if (liveConn) { hud.top('The studio closed the room'); return; } if (busy) { say('The studio closed the room', 'bad'); busy = false; $('send').disabled = false; } });
   });
 });
 </script>
