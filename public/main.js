@@ -305,7 +305,7 @@ function subtitle(name, line, ms = 4200) {
 const viewPlayer = new Player();
 const deskPlayer = new Player();
 let duck = 1;
-function setDuck(v) { duck = v; if (viewPlayer.playing) viewPlayer.setVolume(v); }
+function setDuck(v) { duck = v; if (viewPlayer.playing) viewPlayer.setVolume(v * (mode === 'viewer' ? viewVol : 1)); }
 
 let voices = [];
 const NOVELTY = /Albert|Bad News|Bahh|Bells|Boing|Bubbles|Cellos|Good News|Jester|Organ|Superstar|Trinoids|Whisper|Wobble|Zarvox|Deranged|Hysterical|Pipe|Grandma|Grandpa/i;
@@ -374,8 +374,52 @@ function openViewer(i) {
   viewSeat = i; viewId = p.id; confirmFire = null;
   deskPlayer.stop();
   setMode('viewer');
+  viewAt = 0; viewPlayer.ended = false;
   renderViewer();
-  if (p.beat) viewPlayer.play(p.beat, { layers: p.layers, volume: duck });
+  // a staff beat starts on its own; a fan's submission waits for you to press play
+  if (p.beat && !p.beat.clip) deckPlay();
+  else renderViewer();
+}
+// ---------- the deck: play, pause, skip and scrub the beat on the sheet ----------
+let viewAt = 0, viewVol = 1, seekDrag = false;
+const mmss = (s) => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
+function deckBeat() { const p = state && state.seats[viewSeat]; return p && !p.empty ? p : null; }
+function deckLen(b) { if (!b) return 0; if (b.clip) { const buf = clips.get(b.clip); return buf ? buf.duration : b.seconds || 0; } return b.bars * 16 * (60 / b.bpm / 4); }
+function deckPlay() { const p = deckBeat(); if (!p || !p.beat) return; if (viewAt >= deckLen(p.beat) - 0.1) viewAt = 0; viewPlayer.ended = false; viewPlayer.play(p.beat, { layers: p.layers, volume: duck * viewVol, offset: p.beat.clip ? viewAt : 0, loop: !p.beat.clip }); renderViewer(); }
+function deckPause() { const p = deckBeat(); if (viewPlayer.playing) viewAt = p && p.beat && p.beat.clip ? viewPlayer.time() : 0; viewPlayer.stop(); renderViewer(); }
+function deckToggle() { viewPlayer.playing ? deckPause() : deckPlay(); }
+function deckSeek(sec) { const p = deckBeat(); if (!p || !p.beat) return; const on = viewPlayer.playing; viewAt = Math.max(0, Math.min(deckLen(p.beat) - 0.1, sec)); if (on) deckPlay(); }
+function deckNow() { return viewPlayer.playing ? viewPlayer.time() : viewAt; }
+$('d-play').addEventListener('click', deckToggle);
+$('d-back').addEventListener('click', () => deckSeek(0));
+$('d-rw').addEventListener('click', () => deckSeek(deckNow() - 10));
+$('d-ff').addEventListener('click', () => deckSeek(deckNow() + 10));
+$('d-seek').addEventListener('pointerdown', () => { seekDrag = true; });
+$('d-seek').addEventListener('change', (e) => { seekDrag = false; const p = deckBeat(); if (p && p.beat) deckSeek(e.target.value / 1000 * deckLen(p.beat)); e.target.blur(); });
+$('d-vol').addEventListener('input', (e) => { viewVol = e.target.value / 100; if (viewPlayer.playing) viewPlayer.setVolume(duck * viewVol); });
+$('d-vol').addEventListener('change', (e) => e.target.blur());
+for (const id of ['d-play', 'd-back', 'd-rw', 'd-ff']) $(id).addEventListener('click', (e) => e.currentTarget.blur());
+// a fan's file shows as its waveform: played part lit, the rest dim. Click it to jump there.
+const peaksOf = new Map();
+function drawWave(g, w, h, b, pos) {
+  let pk = peaksOf.get(b.clip);
+  const buf = clips.get(b.clip);
+  if (!pk && buf) { const d = buf.getChannelData(0), n = 220, step = Math.floor(d.length / n) || 1; pk = []; let top = 0.001; for (let i = 0; i < n; i++) { let m = 0; for (let j = i * step; j < (i + 1) * step && j < d.length; j += 16) { const v = Math.abs(d[j]); if (v > m) m = v; } pk.push(m); if (m > top) top = m; } pk = pk.map((v) => v / top); if (peaksOf.size > 30) peaksOf.clear(); peaksOf.set(b.clip, pk); }
+  g.fillStyle = '#0a0d16'; g.fillRect(0, 0, w, h);
+  if (!pk) { g.fillStyle = '#8f9bb8'; g.font = '600 30px system-ui'; g.textAlign = 'center'; g.fillText('Audio is not loaded in this tab', w / 2, h / 2); return; }
+  const pad = 40, bw = (w - pad * 2) / pk.length, mid = h / 2;
+  pk.forEach((v, i) => { const x = pad + i * bw, bh = Math.max(4, v * (h * 0.38)); g.fillStyle = i / pk.length < pos ? '#ff3b4a' : '#3a4563'; g.fillRect(x, mid - bh, Math.max(1, bw - 1.5), bh * 2); });
+  const px = pad + pos * (w - pad * 2); g.fillStyle = '#fff'; g.fillRect(px - 1.5, 40, 3, h - 80);
+}
+$('roll').addEventListener('click', (e) => { const p = deckBeat(); if (!p || !p.beat || !p.beat.clip) return; const r = e.currentTarget.getBoundingClientRect(), f = ((e.clientX - r.left) / r.width * 1100 - 40) / 1020; deckSeek(Math.max(0, Math.min(1, f)) * deckLen(p.beat)); });
+function deckFrame() {
+  const p = deckBeat(), b = p && p.beat, len = deckLen(b);
+  if (viewPlayer.ended) { viewPlayer.ended = false; viewAt = 0; renderViewer(); }
+  const now = Math.min(len, deckNow());
+  $('d-now').textContent = mmss(now); $('d-len').textContent = mmss(len);
+  if (!seekDrag) $('d-seek').value = len ? Math.round(now / len * 1000) : 0;
+  $('d-play').textContent = viewPlayer.playing ? 'PAUSE' : 'PLAY'; $('d-play').classList.toggle('on', viewPlayer.playing);
+  $('v-deck').classList.toggle('loop', !(b && b.clip)); $('d-seek').disabled = !(b && b.clip); $('v-deck').style.visibility = b ? 'visible' : 'hidden';
 }
 function closeViewer() { viewPlayer.stop(); viewSeat = -1; setMode('play'); }
 function renderViewer() {
@@ -399,11 +443,11 @@ function renderViewer() {
   const k = (key, label, cls = '') => `<span class="${cls}"><kbd>${key}</kbd>${label}</span>`;
   $('v-keys').innerHTML = confirmFire
     ? k('Y', 'Yes, fire ' + p.name, 'no') + k('N', 'Never mind')
-    : k('Space', viewPlayer.playing ? 'Stop' : 'Play', b ? '' : 'off') + k('A', 'Approve and sign', ready ? 'go' : 'off') + k('R', 'Send it back', b ? '' : 'off') +
+    : k('Space', viewPlayer.playing ? 'Pause' : 'Play', b ? '' : 'off') + (b && b.clip ? k('← →', 'Skip 10 seconds') : '') + k('A', 'Approve and sign', ready ? 'go' : 'off') + k('R', 'Send it back', b ? '' : 'off') +
       k('B', 'Scrap it, new beat') + k('Hold V', 'Talk on the mic') + k('F', 'Type notes') + k('X', 'Fire', 'no') + k('L', 'Play it for the floor', b ? '' : 'off') + k('G', 'Save MIDI', b ? '' : 'off') + k('W', 'Save WAV', b ? '' : 'off') + k('T', 'Save full song', b ? '' : 'off') + k('E', 'Back to the floor');
   const vl = voteLine();
   $('v-chat').textContent = chatState === 'live' ? `Chat votes (type !sign or !fire):  SIGN ${vl.a}   FIRE ${vl.b}` : '';
-  if (b && viewPlayer.playing && viewPlayer.key !== b.id + ':' + p.layers) viewPlayer.play(b, { layers: p.layers, volume: duck });
+  if (b && viewPlayer.playing && viewPlayer.key !== b.id + ':' + p.layers) { viewAt = 0; deckPlay(); }
 }
 function saveMidi(b) { download(new Blob([beatToMidi(b, 2)], { type: 'audio/midi' }), `${fileSafe(b.title)}_${b.bpm}bpm.mid`); toast('MIDI saved'); }
 async function saveSong(b) { toast('Rendering the full song'); download(await exportSong(b), `${fileSafe(b.title)}_${b.bpm}bpm_full.wav`); toast('Full song saved'); }
@@ -1152,7 +1196,9 @@ addEventListener('keydown', (e) => {
       return;
     }
     if (k === 'e' || k === 'Escape') closeViewer();
-    else if (k === ' ' && b) { viewPlayer.playing ? viewPlayer.stop() : viewPlayer.play(b, { layers: p.layers, volume: duck }); renderViewer(); }
+    else if (k === ' ' && b) deckToggle();
+    else if (k === 'ArrowLeft' && b) deckSeek(deckNow() - 10);
+    else if (k === 'ArrowRight' && b) deckSeek(deckNow() + 10);
     else if (k === 'a' && p.status === 'reported') { sfx('approve'); toast('Signed: ' + b.title); closeViewer(); act('approve', p.id); }
     else if (k === 'a') toast('Not finished yet');
     else if (k === 'r' && b) { sfx('reject'); toast('Sent back', true); closeViewer(); act('reject', p.id); }
@@ -1542,16 +1588,18 @@ function frame(nowMs) {
 
   // you hear the nearest desk as you walk by
   if (showcaseUntil && nowMs > showcaseUntil) { showcaseUntil = 0; viewPlayer.stop(); }
-  if (mode === 'play' && !deskMuted && nearest && !showOn) {
+  if (mode === 'play' && !deskMuted && nearest && !showOn && !nearest.beat.clip) { // a fan's file never plays by itself: you press play at the desk
     const key = nearest.beat.id + ':' + nearest.layers;
     const vol = Math.pow(1 - nearD / 6.5, 1.4) * 0.6 * duck;
     if (deskPlayer.key !== key) deskPlayer.play(nearest.beat, { layers: nearest.layers, volume: vol });
     else deskPlayer.setVolume(vol);
-  } else if (deskPlayer.playing && (mode !== 'play' || deskMuted || !nearest || showOn)) deskPlayer.stop();
+  } else if (deskPlayer.playing && (mode !== 'play' || deskMuted || !nearest || showOn || nearest.beat.clip)) deskPlayer.stop();
 
   if (mode === 'viewer' && state) {
     const p = state.seats[viewSeat];
-    if (p && !p.empty) drawRoll(rollCtx, 1100, 600, p.beat, p.layers, viewPlayer.playing ? viewPlayer.position() : null);
+    if (p && !p.empty && p.beat && p.beat.clip) drawWave(rollCtx, 1100, 600, p.beat, deckLen(p.beat) ? deckNow() / deckLen(p.beat) : 0);
+    else if (p && !p.empty) drawRoll(rollCtx, 1100, 600, p.beat, p.layers, viewPlayer.playing ? viewPlayer.position() : null);
+    deckFrame();
   }
   render();
   requestAnimationFrame(frame);
