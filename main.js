@@ -460,7 +460,7 @@ function renderViewer() {
   const b = p.beat, ready = p.status === 'reported';
   ytSync(b);
   $('v-crumb').innerHTML = ''; $('v-crumb').append(p.name, Object.assign(document.createElement('i'), { textContent: '/' }), ready ? (p.sub ? 'Ready for review' : 'Beat ready for review') : p.stageName);
-  $('v-live').textContent = p.brain === 'claude' ? 'CLAUDE AGENT' : p.sub ? 'VIEWER SUBMISSION' : 'BACKUP GENERATOR';
+  $('v-live').textContent = p.brain === 'claude' ? 'AI PRODUCER' : p.sub ? 'VIEWER SUBMISSION' : 'BACKUP GENERATOR';
   $('v-tag').textContent = p.tag;
   $('v-title').textContent = b ? b.title : 'Nothing on the screen yet';
   $('v-sub').textContent = (p.sub ? 'Submission ' : 'Beat ') + p.beatNo + ' by ' + p.name;
@@ -1401,11 +1401,11 @@ function onState() {
   const s = state.stats;
   $('stats').innerHTML = `<span class="cash"><b>${cash(state.money)}</b></span><span><b>${s.shipped}</b>signed</span><span><b>${s.rejected}</b>sent back</span><span><b>${s.fired}</b>fired</span><span><b>${s.crashouts || 0}</b>crash outs</span><span><b>${s.quits}</b>quit</span><span><b>${s.slaps}</b>slaps</span>`;
   const chip = $('brain-chip');
-  chip.textContent = state.ai ? 'Claude agents live' : 'Backup generator'; chip.className = state.ai ? 'live' : 'backup';
+  chip.textContent = state.ai ? 'AI producers live' : 'Backup generator'; chip.className = state.ai ? 'live' : 'backup';
   const waiting = state.seats.filter((p) => p.status === 'reported').length;
   $('waiting').textContent = waiting ? waiting + (state.fan ? (waiting === 1 ? ' submission is' : ' submissions are') : (waiting === 1 ? ' beat is' : ' beats are')) + ' waiting for you' : '';
   $('start-fine').textContent = state.ai
-    ? 'Producers are real Claude agents. They write every note and they answer back when you talk to them.'
+    ? 'The producers are real AI. They write every note and they answer back when you talk to them.'
     : 'Running on the built in beat generator. Start it with Claude Code installed to get real AI producers who answer back.';
   syncVault(); drawIncident();
   if (mode === 'viewer') renderViewer();
