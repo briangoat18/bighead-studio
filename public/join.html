@@ -3,15 +3,15 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Send your beat | Bighead Studio</title>
-<meta name="description" content="Bighead Studio is the record label game from BigHead. Walk the studio floor, hear the beats, and sign or fire the producers. Fans can take a desk and play their own beat live on stream.">
+<title>Send your song or beat | Bighead Studio</title>
+<meta name="description" content="Bighead Studio is the record label game from BigHead. Walk the studio floor, hear the beats, and sign or fire the producers. Fans can take a desk and play their own song or beat live on stream.">
 <link rel="canonical" href="https://killbighead.com/join.html">
 <link rel="icon" type="image/png" href="brand/icon.png">
 <link rel="apple-touch-icon" href="brand/icon.png">
 <meta name="theme-color" content="#0d0708">
 <meta property="og:site_name" content="Bighead Studio">
-<meta property="og:title" content="Send your beat | Bighead Studio">
-<meta property="og:description" content="Bighead Studio is the record label game from BigHead. Walk the studio floor, hear the beats, and sign or fire the producers. Fans can take a desk and play their own beat live on stream.">
+<meta property="og:title" content="Send your song or beat | Bighead Studio">
+<meta property="og:description" content="Bighead Studio is the record label game from BigHead. Walk the studio floor, hear the beats, and sign or fire the producers. Fans can take a desk and play their own song or beat live on stream.">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://killbighead.com/join.html">
 <meta property="og:image" content="https://killbighead.com/brand/og.png">
@@ -78,8 +78,8 @@
   <div class="bar t"></div><div class="bar b"></div>
   <div id="v-flash"></div><div id="v-word"></div>
   <div id="v-top"></div><div id="v-tip">Drag to look around</div>
-  <div id="v-next"><b>SIGNED.</b> You keep the desk. Send your next beat.
-    <input id="n-title" type="text" maxlength="40" autocomplete="off" placeholder="Beat title">
+  <div id="v-next"><b>SIGNED.</b> You keep the desk. Send your next one.
+    <input id="n-title" type="text" maxlength="40" autocomplete="off" placeholder="Title">
     <input id="n-file" type="file" accept="audio/*,.mp3,.wav,.m4a,.ogg,.flac">
     <input id="n-yt" type="url" inputmode="url" autocomplete="off" placeholder="Or a YouTube link">
     <button id="n-send">SEND THE NEXT ONE</button>
@@ -89,13 +89,13 @@
     <div id="v-chips"><button>no no no keep me</button><button>PLEASE boss</button><button>run it back</button><button>that one is a hit</button><button>not the pan</button><button>I have another one</button><button>thank you boss</button></div>
     <div id="v-row"><input id="v-text" type="text" maxlength="70" autocomplete="off" placeholder="Say something to Bighead"><button id="v-go">SAY</button></div>
   </div>
-  <div id="v-end"><div><h2 id="e-title"></h2><p id="e-text"></p><button id="e-again">SEND ANOTHER BEAT</button></div></div>
+  <div id="v-end"><div><h2 id="e-title"></h2><p id="e-text"></p><button id="e-again">SEND ANOTHER ONE</button></div></div>
 </div>
 <div class="card">
   <img src="brand/studio-logo.png" alt="Bighead Studio">
   <div class="pill"><i></i>LIVE ON STREAM</div>
-  <h1>Take a desk.<br><em>Play your beat.</em></h1>
-  <p>Send in one beat. You get a seat on the studio floor and the boss decides live: signed, sent home, or fired.</p>
+  <h1>Take a desk.<br><em>Get reviewed live.</em></h1>
+  <p>Send in one song or beat. You get a seat on the studio floor and the boss decides live: signed, sent home, or fired.</p>
   <div id="auth" hidden>
     <div class="seg" id="auth-tabs"><button type="button" class="on" data-k="in">Sign in</button><button type="button" data-k="up">Create account</button></div>
     <label for="a-email">Email</label>
@@ -116,15 +116,15 @@
   <input id="room" type="text" maxlength="8" autocomplete="off" placeholder="From the stream">
   <label for="name">Your producer name</label>
   <input id="name" type="text" maxlength="20" autocomplete="off" placeholder="How you want to be called">
-  <label for="title">Beat title</label>
-  <input id="title" type="text" maxlength="40" autocomplete="off" placeholder="Name of the beat">
-  <label>Your beat</label>
+  <label for="title">Title</label>
+  <input id="title" type="text" maxlength="40" autocomplete="off" placeholder="Name of your song or beat">
+  <label>Your song or beat</label>
   <div class="seg" id="src"><button type="button" class="on" data-k="file">Upload a file</button><button type="button" data-k="yt">YouTube link</button></div>
   <input id="file" type="file" accept="audio/*,.mp3,.wav,.m4a,.ogg,.flac" title="MP3 or WAV, up to 20 MB">
   <input id="yt" type="url" inputmode="url" autocomplete="off" placeholder="Paste the YouTube link to your music video" hidden>
   <div id="pay">
     <b id="pay-price"></b>
-    <span>Pay first, then send your beat. The studio checks every payment before you get a desk.</span>
+    <span>Pay first, then send your submission. The studio checks every payment before you get a desk.</span>
     <a id="pay-link" target="_blank" rel="noopener noreferrer">PAY FOR YOUR SEAT</a>
     <label for="paidas">Name or email you paid with</label>
     <input id="paidas" type="text" maxlength="40" autocomplete="off" placeholder="So the studio can match your payment">
@@ -162,7 +162,7 @@ const hud = {
   seated() { $('v-tip').style.opacity = 1; setTimeout(() => { $('v-tip').style.display = 'none'; }, 6000); },
   next(on) { $('v-next').classList.toggle('show', on); },
   hit(word) { for (const id of ['v-word', 'v-flash']) { const e = $(id); e.classList.remove('pop'); void e.offsetWidth; e.classList.add('pop'); } $('v-word').textContent = word; },
-  end(r) { $('e-title').textContent = r.toUpperCase(); $('e-text').textContent = r === 'sent home' ? 'Bighead passed on that one. Come back with a better beat.' : 'Bighead threw you out of the building. Come back with a better beat.'; $('v-end').classList.add('show'); },
+  end(r) { $('e-title').textContent = r.toUpperCase(); $('e-text').textContent = r === 'sent home' ? 'Bighead passed on that one. Come back with a better one.' : 'Bighead threw you out of the building. Come back with a better one.'; $('v-end').classList.add('show'); },
 };
 function goLive(conn) {
   if (liveConn) { liveConn = conn; return; } liveConn = conn;
@@ -187,7 +187,7 @@ $('n-send').addEventListener('click', async () => {
   const yt = ytId($('n-yt').value); if ($('n-yt').value.trim() && !yt) { hud.top('That does not look like a YouTube link'); return; }
   const f = yt ? { name: 'YouTube video', size: 0, type: '' } : $('n-file').files[0]; if (!f || !liveConn) return; if (f.size > 20e6) { hud.top('That file is over 20 MB'); return; }
   const t = $('n-title').value.trim() || f.name.replace(/\.[^.]+$/, '');
-  $('n-send').disabled = true; hud.top('Sending your next beat');
+  $('n-send').disabled = true; hud.top('Sending your next submission');
   await sendFile(liveConn, { name: $('name').value.trim(), title: t, yt }, f, (q) => { $('n-send').textContent = 'SENDING ' + Math.round(q * 100) + '%'; });
   $('n-send').disabled = false; $('n-send').textContent = 'SEND THE NEXT ONE'; $('n-file').value = ''; $('n-yt').value = ''; $('n-title').value = ''; hud.next(false); if (view) view.title(t);
 });
@@ -224,7 +224,7 @@ $('send').addEventListener('click', async () => {
   if (!room) return say('Type the room code from the stream', 'bad');
   if (!name) return say('Pick a producer name', 'bad');
   if ($('yt').value.trim() && !yt) return say('That does not look like a YouTube link', 'bad');
-  if (!file) return say('Choose your beat file, or paste a YouTube link', 'bad');
+  if (!file) return say('Choose a file, or paste a YouTube link', 'bad');
   if (file.size > 20e6) return say('That file is over 20 MB. Bounce an MP3 instead', 'bad');
   const accounts = !!(acct && acct.API);
   if (accounts && !me) return showAccount();
@@ -256,7 +256,7 @@ function connect(again) {
         if (r.error) { conn.close(); return fail(r.error); }
         J.entry = r.entry.id;
       }
-      note(again ? 'Back in. Sending your beat again' : 'Sending your beat'); $('bar').style.display = 'block';
+      note(again ? 'Back in. Sending your submission again' : 'Sending your submission'); $('bar').style.display = 'block';
       await sendFile(conn, { paidAs, name: J.name, yt: J.yt, title: J.title, entry: J.entry }, J.file, (f) => { $('bar').firstChild.style.width = Math.round(f * 100) + '%'; });
       if (!again) say('Sent. Waiting for the studio to load it');
     };
@@ -280,7 +280,7 @@ function connect(again) {
       else if (d.type === 'seated') { say('You are at a desk on the studio floor. Watch the stream', 'good'); goLive(conn); }
       else if (d.type === 'w' || d.type === 'fx') { if (!liveConn && d.type === 'w') goLive(conn); route(d); }
       else if (liveConn && d.type === 'result') { if (d.result !== 'signed') J.done = true; route(d); }
-      else if (d.type === 'result') { if (d.result !== 'signed') J.done = true; say(d.result === 'signed' ? 'SIGNED. The boss signed your beat' : 'Verdict: ' + d.result + '. Come back with a better one', d.result === 'signed' ? 'good' : 'bad'); busy = false; $('send').disabled = false; }
+      else if (d.type === 'result') { if (d.result !== 'signed') J.done = true; say(d.result === 'signed' ? 'SIGNED. The boss signed your submission' : 'Verdict: ' + d.result + '. Come back with a better one', d.result === 'signed' ? 'good' : 'bad'); busy = false; $('send').disabled = false; }
       else if (d.type === 'error') { J.done = true; settled = true; say(d.text || 'The studio could not read that file', 'bad'); busy = false; $('send').disabled = false; try { peer.destroy(); } catch (e) { /* gone */ } }
     });
     conn.on('close', () => {

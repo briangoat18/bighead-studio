@@ -2,16 +2,16 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>Bighead Studio</title>
-<meta name="description" content="Bighead Studio is the record label game from BigHead. Walk the studio floor, hear the beats, and sign or fire the producers. Fans can take a desk and play their own beat live on stream.">
+<meta name="description" content="Bighead Studio is the record label game from BigHead. Walk the studio floor, hear the beats, and sign or fire the producers. Fans can take a desk and play their own song or beat live on stream.">
 <link rel="canonical" href="https://killbighead.com/">
 <link rel="icon" type="image/png" href="brand/icon.png">
 <link rel="apple-touch-icon" href="brand/icon.png">
 <meta name="theme-color" content="#0d0708">
 <meta property="og:site_name" content="Bighead Studio">
 <meta property="og:title" content="Bighead Studio">
-<meta property="og:description" content="Bighead Studio is the record label game from BigHead. Walk the studio floor, hear the beats, and sign or fire the producers. Fans can take a desk and play their own beat live on stream.">
+<meta property="og:description" content="Bighead Studio is the record label game from BigHead. Walk the studio floor, hear the beats, and sign or fire the producers. Fans can take a desk and play their own song or beat live on stream.">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://killbighead.com/">
 <meta property="og:image" content="https://killbighead.com/brand/og.png">
@@ -26,11 +26,11 @@
 <canvas id="scene"></canvas>
 <div id="phone">
   <img src="brand/studio-logo.png" alt="Bighead Studio">
-  <h1>Got a beat for Bighead?</h1>
+  <h1>Got a song or beat for Bighead?</h1>
   <p>Take a desk on the studio floor and play it live on stream.</p>
   <a class="go" href="join.html">JOIN A STUDIO SESSION</a>
-  <p class="small">Play as Bighead, running the label with the AI producers, needs a computer with a keyboard and mouse. Open killbighead.com there.</p>
-  <button id="phone-skip">Play as Bighead anyway</button>
+  <button id="phone-skip">PLAY AS BIGHEAD</button>
+  <p class="small">Run the label yourself with the AI producers. Turn your phone sideways for the best view.</p>
 </div>
 
 <div id="hud">
@@ -65,6 +65,7 @@
     <h1 id="start-title">BIGHEAD MUSIC GROUP</h1>
     <div class="start-h">You are<br>the <em>CEO.</em></div>
     <p class="lede">Eight producers are making beats right now. Walk the floor, listen in, sign the hits, and yell at the rest on your mic. The weapon wall is on your left for when you crash out.</p>
+    <div class="touch-help"><b>Left thumb</b> moves. <b>Right thumb</b> looks around. Walk up to a producer and tap <b>USE</b> to hear the beat. <b>HIT</b> swings, <b>FIRE</b> twice fires them, <b>MENU</b> opens the roster and Fan Mode.</div>
     <div class="keys">
       <div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd><span>Walk</span></div>
       <div><kbd>Shift</kbd><span>Run</span></div>
@@ -84,7 +85,7 @@
     </div>
     <div class="start-pick">
       <button id="start-btn">Play as Bighead<small>Run the label with the AI producers</small></button>
-      <a id="start-join" href="join.html">Join a studio session<small>Take a desk in a live room and play your beat</small></a>
+      <a id="start-join" href="join.html">Join a studio session<small>Take a desk in a live room and play your song or beat</small></a>
     </div>
     <div class="fine" id="start-fine"></div>
   </div>
@@ -151,9 +152,9 @@
     </div>
     <div class="board-col subs-col">
       <div class="eyebrow">Who is at the desks <span id="subs-count"></span></div>
-      <div class="mode-row"><button id="mode-ai" class="mode">AI PRODUCERS<small>Claude agents make the beats. For testing, solo play and regular segments.</small></button><button id="mode-fan" class="mode">FAN MODE<small>The staff steps out. Fans join, take the desks and play their own beats.</small></button></div>
-      <div class="subs-btns"><button class="mini" id="subs-import">Import beat files</button> <button class="mini" id="room-open">Open live room</button><input id="subs-file" type="file" accept="audio/*,.mp3,.wav,.m4a,.ogg,.flac" multiple hidden></div>
-      <div class="fine">MP3 or WAV, exported from FL Studio or anything else. Name files like <b>viewername - beat title.mp3</b>. You can also drag files onto the game.</div>
+      <div class="mode-row"><button id="mode-ai" class="mode">AI PRODUCERS<small>Claude agents make the beats. For testing, solo play and regular segments.</small></button><button id="mode-fan" class="mode">FAN MODE<small>The staff steps out. Fans join, take the desks and play their own songs and beats.</small></button></div>
+      <div class="subs-btns"><button class="mini" id="subs-import">Import song files</button> <button class="mini" id="room-open">Open live room</button><input id="subs-file" type="file" accept="audio/*,.mp3,.wav,.m4a,.ogg,.flac" multiple hidden></div>
+      <div class="fine">MP3 or WAV, exported from FL Studio or anything else. Name files like <b>viewername - title.mp3</b>. You can also drag files onto the game.</div>
       <div class="door-set">Seat price $ <input id="door-price" type="number" min="0" max="500" placeholder="0 is free"> Payment link <input id="door-link" maxlength="200" autocomplete="off" placeholder="https:// your Stripe, PayPal or Cash App link"></div>
       <div id="acct"></div>
       <div id="room-info"></div>
