@@ -53,7 +53,7 @@
   #v-row { display: flex; gap: 8px; } #v-row input { flex: 1; } #v-row button { width: auto; margin: 0; padding: 0 18px; }
   #v-mine { position: absolute; left: 50%; bottom: 128px; transform: translateX(-50%); background: #fffdf5; color: #131c33; font-weight: 800; padding: 8px 14px; border-radius: 14px; max-width: 86vw; opacity: 0; transition: opacity .3s; pointer-events: none; }
   #v-next { display: none; position: absolute; left: 50%; top: 64px; transform: translateX(-50%); width: min(420px, 92vw); background: rgba(13,7,8,.95); border: 1px solid var(--mint); padding: 14px; }
-  #v-next.show { display: block; } #v-next b { color: var(--mint); } #v-next input { margin-top: 8px; } #v-next button { margin-top: 10px; }
+  #v-next.show { display: block; } #v-next.again { border-color: #e9c46a; } #v-next.again b { color: #e9c46a; } #v-next b { color: var(--mint); } #v-next input { margin-top: 8px; } #v-next button { margin-top: 10px; }
   #v-word { position: absolute; left: 0; right: 0; top: 30%; text-align: center; font: 900 76px Impact, "Arial Black", sans-serif; color: #fff3c4; text-shadow: 0 0 0 #000, 4px 4px 0 #b3121c; opacity: 0; transform: scale(.5) rotate(-6deg); pointer-events: none; }
   #v-word.pop { animation: pop .9s ease-out; } @keyframes pop { 0% { opacity: 1; transform: scale(.5) rotate(-6deg); } 20% { transform: scale(1.25) rotate(-6deg); } 100% { opacity: 0; transform: scale(1) rotate(-6deg); } }
   #v-flash { position: absolute; inset: 0; background: #e3131f; opacity: 0; pointer-events: none; } #v-flash.pop { animation: fl .5s ease-out; } @keyframes fl { 0% { opacity: .55; } 100% { opacity: 0; } }
@@ -78,10 +78,10 @@
   <div class="bar t"></div><div class="bar b"></div>
   <div id="v-flash"></div><div id="v-word"></div>
   <div id="v-top"></div><div id="v-tip">Drag to look around</div>
-  <div id="v-next"><b>SIGNED.</b> You keep the desk. Send your next one.
+  <div id="v-next"><b id="n-head">SIGNED.</b> <span id="n-sub">You keep the desk. Send your next one.</span>
     <input id="n-title" type="text" maxlength="40" autocomplete="off" placeholder="Title">
     <input id="n-file" type="file" accept="audio/*,.mp3,.wav,.m4a,.ogg,.flac">
-    <input id="n-yt" type="url" inputmode="url" autocomplete="off" placeholder="Or a YouTube link">
+    <input id="n-yt" type="url" inputmode="url" autocomplete="off" placeholder="Or a YouTube, Spotify or SoundCloud link">
     <button id="n-send">SEND THE NEXT ONE</button>
   </div>
   <div id="v-mine"></div>
@@ -119,9 +119,9 @@
   <label for="title">Title</label>
   <input id="title" type="text" maxlength="40" autocomplete="off" placeholder="Name of your song or beat">
   <label>Your song or beat</label>
-  <div class="seg" id="src"><button type="button" class="on" data-k="file">Upload a file</button><button type="button" data-k="yt">YouTube link</button></div>
+  <div class="seg" id="src"><button type="button" class="on" data-k="file">Upload a file</button><button type="button" data-k="yt">Paste a link</button></div>
   <input id="file" type="file" accept="audio/*,.mp3,.wav,.m4a,.ogg,.flac" title="MP3 or WAV, up to 20 MB">
-  <input id="yt" type="url" inputmode="url" autocomplete="off" placeholder="Paste the YouTube link to your music video" hidden>
+  <input id="yt" type="url" inputmode="url" autocomplete="off" placeholder="YouTube, Spotify or SoundCloud link" hidden>
   <div id="pay">
     <b id="pay-price"></b>
     <span>Pay first, then send your submission. The studio checks every payment before you get a desk.</span>
@@ -144,8 +144,16 @@ $('name').value = localStorage.getItem('bhs_name') || '';
 const say = (text, kind = '') => { const s = $('status'); s.textContent = text; s.className = 'show ' + kind; };
 let busy = false, view = null, liveConn = null, pending = [], myTitle = '';
 function ytId(u) { const m = String(u || '').trim().match(/(?:youtu\.be\/|youtube(?:-nocookie)?\.com\/(?:watch\?(?:.*&)?v=|shorts\/|embed\/|live\/))([A-Za-z0-9_-]{11})(?![A-Za-z0-9_-])/); return m ? m[1] : ''; }
+// A pasted link: YouTube, Spotify or SoundCloud. Returns { yt } or { link } or null when it is none of those.
+function linkOf(u) {
+  u = String(u || '').trim(); const y = ytId(u); if (y) return { yt: y, link: '', what: 'YouTube video' };
+  let m = u.match(/open\.spotify\.com\/(?:intl-[a-z-]+\/)?(track|album|episode)\/([A-Za-z0-9]{22})/); if (m) return { yt: '', link: 'sp:' + m[1] + '/' + m[2], what: 'Spotify link' };
+  m = u.match(/^(?:https?:\/\/)?(?:www\.|m\.)?soundcloud\.com\/([A-Za-z0-9_-]{1,60})\/((?:sets\/)?[A-Za-z0-9_-]{1,120})(?:[/?#]|$)/); if (m && !['discover', 'search', 'you', 'stream', 'upload', 'charts'].includes(m[1])) return { yt: '', link: 'sc:' + m[1] + '/' + m[2], what: 'SoundCloud link' };
+  return null;
+}
+const BAD_LINK = 'Paste a YouTube, Spotify or SoundCloud link to one song';
 async function sendFile(conn, meta, file, onProgress) {
-  if (meta.yt) { conn.send({ type: 'beat', ...meta }); conn.send({ type: 'end' }); if (onProgress) onProgress(1); return; }
+  if (meta.yt || meta.link) { conn.send({ type: 'beat', ...meta }); conn.send({ type: 'end' }); if (onProgress) onProgress(1); return; }
   conn.send({ type: 'beat', ...meta, mime: file.type, size: file.size });
   const data = new Uint8Array(await file.arrayBuffer()), step = 48000;
   for (let i = 0; i < data.length; i += step) {
@@ -160,7 +168,7 @@ const hud = {
   top(t) { $('v-top').textContent = t; },
   bars(on) { $('hud').classList.toggle('cine', on); },
   seated() { $('v-tip').style.opacity = 1; setTimeout(() => { $('v-tip').style.display = 'none'; }, 6000); },
-  next(on) { $('v-next').classList.toggle('show', on); },
+  next(on, kind) { $('v-next').classList.toggle('show', on); $('v-next').classList.toggle('again', kind === 'again'); if (on) { $('n-head').textContent = kind === 'again' ? 'ONE MORE CHANCE.' : 'SIGNED.'; $('n-sub').textContent = kind === 'again' ? 'Bighead is not sold yet. Send a better one.' : 'You keep the desk. Send your next one.'; } },
   hit(word) { for (const id of ['v-word', 'v-flash']) { const e = $(id); e.classList.remove('pop'); void e.offsetWidth; e.classList.add('pop'); } $('v-word').textContent = word; },
   end(r) { $('e-title').textContent = r.toUpperCase(); $('e-text').textContent = r === 'sent home' ? 'Bighead passed on that one. Come back with a better one.' : 'Bighead threw you out of the building. Come back with a better one.'; $('v-end').classList.add('show'); },
 };
@@ -184,11 +192,11 @@ $('v-text').addEventListener('keydown', (e) => { if (e.key === 'Enter') speak($(
 $('v-chips').addEventListener('click', (e) => { if (e.target.tagName === 'BUTTON') speak(e.target.textContent); });
 $('e-again').addEventListener('click', () => location.reload());
 $('n-send').addEventListener('click', async () => {
-  const yt = ytId($('n-yt').value); if ($('n-yt').value.trim() && !yt) { hud.top('That does not look like a YouTube link'); return; }
-  const f = yt ? { name: 'YouTube video', size: 0, type: '' } : $('n-file').files[0]; if (!f || !liveConn) return; if (f.size > 20e6) { hud.top('That file is over 20 MB'); return; }
+  const lk = linkOf($('n-yt').value); if ($('n-yt').value.trim() && !lk) { hud.top(BAD_LINK); return; }
+  const f = lk ? { name: lk.what, size: 0, type: '' } : $('n-file').files[0]; if (!f || !liveConn) return; if (f.size > 20e6) { hud.top('That file is over 20 MB'); return; }
   const t = $('n-title').value.trim() || f.name.replace(/\.[^.]+$/, '');
   $('n-send').disabled = true; hud.top('Sending your next submission');
-  await sendFile(liveConn, { name: $('name').value.trim(), title: t, yt }, f, (q) => { $('n-send').textContent = 'SENDING ' + Math.round(q * 100) + '%'; });
+  await sendFile(liveConn, { name: $('name').value.trim(), title: t, yt: lk ? lk.yt : '', link: lk ? lk.link : '' }, f, (q) => { $('n-send').textContent = 'SENDING ' + Math.round(q * 100) + '%'; });
   $('n-send').disabled = false; $('n-send').textContent = 'SEND THE NEXT ONE'; $('n-file').value = ''; $('n-yt').value = ''; $('n-title').value = ''; hud.next(false); if (view) view.title(t);
 });
 // ---------- accounts (only when the studio runs an accounts server) ----------
@@ -220,11 +228,11 @@ for (const id of ['a-email', 'a-pass', 'a-name']) $(id).addEventListener('keydow
 let job = null; // what this fan is sending, kept so a dropped connection can pick itself back up
 $('send').addEventListener('click', async () => {
   if (busy) return;
-  const room = $('room').value.trim().toUpperCase().replace(/[^A-Z0-9]/g, ''), name = $('name').value.trim(), title = $('title').value.trim(), yt = ytId($('yt').value), file = yt ? { name: 'YouTube video', size: 0, type: '' } : $('file').files[0];
+  const room = $('room').value.trim().toUpperCase().replace(/[^A-Z0-9]/g, ''), name = $('name').value.trim(), title = $('title').value.trim(), lk = linkOf($('yt').value), yt = lk ? lk.yt : '', file = lk ? { name: lk.what, size: 0, type: '' } : $('file').files[0];
   if (!room) return say('Type the room code from the stream', 'bad');
   if (!name) return say('Pick a producer name', 'bad');
-  if ($('yt').value.trim() && !yt) return say('That does not look like a YouTube link', 'bad');
-  if (!file) return say('Choose a file, or paste a YouTube link', 'bad');
+  if ($('yt').value.trim() && !lk) return say(BAD_LINK, 'bad');
+  if (!file) return say('Choose a file, or paste a link', 'bad');
   if (file.size > 20e6) return say('That file is over 20 MB. Bounce an MP3 instead', 'bad');
   const accounts = !!(acct && acct.API);
   if (accounts && !me) return showAccount();
@@ -235,7 +243,7 @@ $('send').addEventListener('click', async () => {
     const r = await acct.call('GET', '/api/rooms/' + room);
     if (r.error || !r.room.open) { busy = false; $('send').disabled = false; return say(r.status === 404 || (r.room && !r.room.open) ? 'No room with that code is open right now' : r.error, 'bad'); }
   }
-  job = { room, name, title: myTitle, yt, file, accounts, entry: null, done: false, tries: 0 };
+  job = { room, name, title: myTitle, yt, link: lk ? lk.link : '', file, accounts, entry: null, done: false, tries: 0 };
   connect(false);
 });
 function connect(again) {
@@ -252,12 +260,12 @@ function connect(again) {
     const upload = async () => {
       const paidAs = $('paidas').value.trim();
       if (J.accounts && !J.entry) { // claim a place in line under this account
-        const r = await acct.call('POST', '/api/rooms/' + J.room + '/entries', { title: J.title, kind: J.yt ? 'video' : 'file', paidAs });
+        const r = await acct.call('POST', '/api/rooms/' + J.room + '/entries', { title: J.title, kind: J.yt || J.link ? 'video' : 'file', paidAs });
         if (r.error) { conn.close(); return fail(r.error); }
         J.entry = r.entry.id;
       }
       note(again ? 'Back in. Sending your submission again' : 'Sending your submission'); $('bar').style.display = 'block';
-      await sendFile(conn, { paidAs, name: J.name, yt: J.yt, title: J.title, entry: J.entry }, J.file, (f) => { $('bar').firstChild.style.width = Math.round(f * 100) + '%'; });
+      await sendFile(conn, { paidAs, name: J.name, yt: J.yt, link: J.link, title: J.title, entry: J.entry }, J.file, (f) => { $('bar').firstChild.style.width = Math.round(f * 100) + '%'; });
       if (!again) say('Sent. Waiting for the studio to load it');
     };
     conn.on('open', () => { clearTimeout(timer); J.tries = 0; if (liveConn) liveConn = conn; });

@@ -253,3 +253,11 @@ body.touch #hud-right { white-space: nowrap; overflow: hidden; text-overflow: el
 body.touch #event { top: calc(76px + env(safe-area-inset-top)); pointer-events: auto; } body.touch #event kbd { display: none; }
 @media (max-width: 640px) { body.touch #prompt .who { white-space: normal; } body.touch #prompt .who em { display: block; margin: 3px 0 0; } body.touch #prompt .who i:last-of-type { display: none; } }
 #phone { justify-content: safe center; }
+
+/* linked players (Spotify, SoundCloud) are clicked directly, so our own player bar steps aside */
+#viewer.embed #yt { pointer-events: auto; } #viewer.embed #v-deck { display: none; } #viewer.embed #rollbox { min-height: 300px; }
+#v-acts.four { grid-template-columns: 1.2fr 1fr 1fr 1fr; }
+
+/* Fan Mode is a review session, so the label game pieces (money, goals, album runs, requests) step aside */
+body.fanmode #goal-chip, body.fanmode #run-chip, body.fanmode #event { display: none !important; }
+body.touch.fanmode #stats span:nth-child(3) { display: none; } body.touch.fanmode #stats span:nth-child(4) { display: inline; }
