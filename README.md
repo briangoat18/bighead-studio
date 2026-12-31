@@ -175,6 +175,10 @@ All fan text, producer names and beat titles go through a strict filter (`public
 
 Walk up to the desk and press E. A fan's file never plays by itself: press PLAY (or Space). You can pause and resume, jump back to the start, skip 10 seconds either way (arrow keys), scrub, click the waveform to jump, and set the volume. The song plays once.
 
+### YouTube links
+
+A fan can paste a YouTube link in place of a file. It plays as video on the review screen with the same controls, using YouTube's own embedded player. Videos whose owner blocks embedding will not play.
+
 ### Paid seats
 
 On the Tab screen, type a **Seat price** and paste a **Payment link** (a Stripe payment link, PayPal.me, Cash App or similar that belongs to you). Viewers then see the price and a pay button before they can send, and type the name or email they paid with. Each one waits at the door on the Tab screen until you or a mod checks the payment and clicks **Paid, let in** or **Turn away**. The game does not take or verify money itself. Set the price to 0 to make seats free again.

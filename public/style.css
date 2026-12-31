@@ -213,3 +213,7 @@ body.phone #phone { display: flex; position: fixed; inset: 0; z-index: 999; flex
 #v-deck .vol { min-width: 0; font-size: 11px; letter-spacing: .1em; opacity: .7; margin-left: 6px; }
 #d-seek { flex: 1; accent-color: var(--hot); cursor: pointer; } #d-vol { width: 90px; accent-color: var(--cream); }
 #v-deck.loop #d-rw, #v-deck.loop #d-ff { display: none; }
+#rollbox { position: relative; background: #000; }
+#yt { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; display: none; background: #000; }
+#rollbox.video #yt { display: block; } #rollbox.video #roll { visibility: hidden; }
+#yt { pointer-events: none; }
