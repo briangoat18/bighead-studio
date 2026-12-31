@@ -19,6 +19,7 @@
     <div id="brain-chip"></div>
     <div id="waiting"></div>
     <div id="goal-chip"></div>
+    <div id="room-chip"></div>
     <div id="run-chip"></div>
     <div id="chat-chip"></div>
   </div>
@@ -112,14 +113,17 @@
     </div>
     <div class="board-col subs-col">
       <div class="eyebrow">Viewer beats <span id="subs-count"></span></div>
-      <div class="subs-btns"><button class="mini" id="subs-import">Import beat files</button> <button class="mini" id="subs-round">Start viewer round</button><input id="subs-file" type="file" accept="audio/*,.mp3,.wav,.m4a,.ogg,.flac" multiple hidden></div>
+      <div class="subs-btns"><button class="mini" id="subs-import">Import beat files</button> <button class="mini" id="subs-round">Start viewer round</button> <button class="mini" id="room-open">Open live room</button><input id="subs-file" type="file" accept="audio/*,.mp3,.wav,.m4a,.ogg,.flac" multiple hidden></div>
       <div class="fine">MP3 or WAV, exported from FL Studio or anything else. Name files like <b>viewername - beat title.mp3</b>. You can also drag files onto the game.</div>
+      <div class="door-set">Seat price $ <input id="door-price" type="number" min="0" max="500" placeholder="0 is free"> Payment link <input id="door-link" maxlength="200" autocomplete="off" placeholder="https:// your Stripe, PayPal or Cash App link"></div>
+      <div id="room-info"></div>
       <div id="subs-board"></div>
     </div>
     <div class="fine board-fine"><span class="tw">Twitch chat <input id="tw-input" maxlength="25" autocomplete="off" placeholder="channel name"> <button class="mini" id="tw-btn">Connect</button></span> <kbd>Tab</kbd> Back to the floor</div>
   </div>
 </div>
 
+<script src="vendor/peerjs.min.js"></script>
 <script type="module" src="main.js"></script>
 </body>
 </html>

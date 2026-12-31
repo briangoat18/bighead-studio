@@ -175,3 +175,15 @@ kbd { display: inline-block; min-width: 1.7em; padding: 2px 7px; margin-right: 4
 #subs-board .row { display: flex; gap: 12px; font-size: 13px; padding: 5px 0; border-top: 1px solid var(--line); }
 #subs-board .row b { min-width: 130px; } #subs-board .row span { flex: 1; color: var(--dim); }
 #subs-board .row i { font-style: normal; font-weight: 800; color: var(--hot); } #subs-board .row i.ok { color: var(--mint); }
+#room-info { margin: 10px 0; font-size: 14px; display: none; padding: 10px 12px; border: 1px solid var(--hot); }
+#room-info.show { display: block; } #room-info b { font-size: 22px; letter-spacing: .2em; color: #fff; margin: 0 10px; }
+#room-info code { color: var(--dim); user-select: text; font-size: 12px; display: block; margin-top: 6px; word-break: break-all; }
+#room-chip { font-size: 13px; font-weight: 700; margin-top: 4px; color: #ff5a5a; text-align: right; }
+#room-info .row { display: flex; gap: 10px; align-items: center; font-size: 13px; padding: 6px 0; border-top: 1px solid var(--line); margin-top: 8px; }
+#room-info .row b { font-size: 14px; letter-spacing: 0; margin: 0; min-width: 110px; } #room-info .row span { flex: 1; color: var(--dim); }
+.door-set { font-size: 13px; color: var(--dim); margin: 8px 0; } .door-set input { background: #0a0506; color: #fff; border: 1px solid var(--line); padding: 6px 8px; font-size: 13px; }
+#door-price { width: 90px; } #door-link { width: min(360px, 100%); }
+.board-card { overflow-y: auto; padding-bottom: 28px; }
+#roster, #vault { max-height: 46vh; }
+.subs-col { grid-column: 1 / -1; }
+.board-fine { position: static; grid-column: 1 / -1; }

@@ -148,6 +148,18 @@ Viewers can send Bighead their own beats (MP3 or WAV, bounced from FL Studio or 
 
 Sign it, send it home, or fire them like anyone else. The Tab screen keeps a scoreboard of every viewer and what happened to them. Imported files live in memory only, so they are gone after a reload.
 
+## Live room: viewers join from their own browser
+
+1. Press Tab and click **Open live room**. You get a five character room code and a join link. Put the link in chat.
+2. A viewer opens the link, types a producer name and beat title, picks their MP3 or WAV (up to 20 MB) and sends it. The file goes straight from their browser to the game.
+3. They take the next open desk. Their page tells them when they are seated and what the verdict was.
+
+The room lives in the open game tab. Reloading the game closes it, so open a new room and share the new link. Needs internet. The connection is set up through the free public PeerJS service; files are not stored anywhere.
+
+### Paid seats
+
+On the Tab screen, type a **Seat price** and paste a **Payment link** (a Stripe payment link, PayPal.me, Cash App or similar that belongs to you). Viewers then see the price and a pay button before they can send, and type the name or email they paid with. Each one waits at the door on the Tab screen until you or a mod checks the payment and clicks **Paid, let in** or **Turn away**. The game does not take or verify money itself. Set the price to 0 to make seats free again.
+
 ## Office toys
 
 The intercom on your desk calls any producer into your office to stand in front of the desk. Yell at them, hit them, then look at them and press R to send them back to work. The hoop by the door is for shooting around: press E at the rack to pick up a ball, aim the crosshair at the rim or the red square, and click to shoot.

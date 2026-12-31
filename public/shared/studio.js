@@ -121,7 +121,7 @@ export class Studio {
     this.speak(p, ['Boss, I sent this in myself. Please listen.', 'This is my best one. Be honest.', 'I made this in my bedroom. It is a hit.', 'Thank you for the chance. Press play.'][Math.floor(Math.random() * 4)]);
     this.event('hired', p, p.line);
   }
-  score(p, result) { this.s.board.unshift({ name: p.name, title: p.beat ? p.beat.title : '', result, at: Date.now() }); if (this.s.board.length > 40) this.s.board.pop(); }
+  score(p, result) { this.s.board.unshift({ name: p.name, title: p.beat ? p.beat.title : '', clip: p.beat ? p.beat.clip : '', result, at: Date.now() }); if (this.s.board.length > 40) this.s.board.pop(); }
 
   hire(seat) {
     if (this.s.subs.length) return this.hireSub(seat, this.s.subs.shift());
