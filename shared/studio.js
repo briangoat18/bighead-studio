@@ -4,6 +4,7 @@
 // (with the built in generator) so a hosted copy works with no AI bill.
 
 import { generateBeat, sanitizeBeat, STYLES } from './beat.js';
+import { offlineChat, applyTweak } from './offline.js';
 
 export const STAGES = ['Digging for sounds', 'Programming drums', 'Tuning the 808', 'Writing the melody', 'Mixing down'];
 const STAGE_SHARE = [0.12, 0.26, 0.2, 0.27, 0.15];
@@ -135,8 +136,12 @@ export class Studio {
     if (mode === 'new') { p.beat = null; p.beatNo++; }
     const backup = () => {
       const sloppy = Math.max(0, 1 - p.skill - 0.2) + (p.morale < 30 ? 0.2 : 0);
-      const b = generateBeat(p.style, (Date.now() ^ (p.id * 7919) ^ (p.beatNo * 104729)) >>> 0, { sloppy });
-      b.note = mode === 'revise' ? 'Reworked it like you asked.' : 'Quick one off the top. ' + STYLES[p.style].label + ' at ' + b.bpm + '.';
+      // a revision keeps the same idea (same seed) and applies what the boss asked for
+      if (mode !== 'revise' || !p.seed) { p.seed = (Date.now() ^ (p.id * 7919) ^ (p.beatNo * 104729)) >>> 0; if (mode !== 'revise') p.tweaks = p.pending ? [p.pending] : []; }
+      p.pending = null;
+      const b = sanitizeBeat(generateBeat(p.style, p.seed, { sloppy })) || generateBeat(p.style, p.seed, { sloppy });
+      for (const tw of p.tweaks || []) applyTweak(b, tw);
+      b.note = mode === 'revise' ? (p.lastAsk ? 'Changed it like you asked: ' + p.lastAsk + '.' : 'Reworked it like you asked.') : 'Quick one off the top. ' + STYLES[p.style].label + ' at ' + b.bpm + '.';
       return { beat: b, reply: '' };
     };
     const land = (res, brainName) => {
@@ -246,15 +251,25 @@ export class Studio {
   // and decide whether it means the beat has to change.
   talkTo(p, textIn) {
     p.chat = (p.chat || []).concat({ who: 'CEO', text: textIn }).slice(-8);
+    // No Claude connected (or it failed): the built in listener reads what was said and answers that.
     const fallback = () => {
       if (!this.find(p.id)) return;
-      p.morale = Math.max(0, p.morale - 3);
-      this.speak(p, say('backtalk'));
-      this.event('reply', p, p.line);
-      this.redirect(p, textIn);
+      const res = offlineChat(textIn, p);
+      p.chat = p.chat.concat({ who: p.name, text: res.reply }).slice(-8);
+      p.morale = Math.max(0, Math.min(100, p.morale + res.morale));
+      if (res.quit) { this.s.stats.quits++; this.leave(p, 'quit', res.reply); this.changed(); return; }
+      this.speak(p, res.reply);
+      this.event('reply', p, res.reply);
+      if (res.fresh) { p.lastRejected = p.beat ? p.beat.title : ''; p.pending = res.tweak; this.startBeat(p, 'new'); }
+      else if (res.change) {
+        if (res.tweak.style && STYLES[res.tweak.style]) { p.style = res.tweak.style; p.tag = STYLES[p.style].label; }
+        p.lastAsk = res.direction;
+        if (p.beat) { p.tweaks = (p.tweaks || []).concat(res.tweak).slice(-6); this.startBeat(p, 'revise', textIn); }
+        else p.tweaks = (p.tweaks || []).concat(res.tweak).slice(-6); // still cooking: it lands in this beat
+      }
       this.changed();
     };
-    if (!this.brain) { setTimeout(fallback, 500); return; }
+    if (!this.brain) { setTimeout(fallback, 700 + Math.random() * 600); return; }
     const info = {
       mode: 'chat', text: textIn, history: p.chat.slice(0, -1),
       producer: { name: p.name, style: p.tag, quirk: p.quirk, skill: p.skill, morale: p.morale, shipped: p.shipped, rejected: p.rejected, history: p.history || [], rival: p.rival || '', money: this.s.money,
