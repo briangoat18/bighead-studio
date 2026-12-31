@@ -462,11 +462,18 @@ function openRoom() {
   if (!window.Peer) { toast('Live rooms need an internet connection', true); return; }
   const code = [...Array(5)].map(() => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[Math.floor(Math.random() * 32)]).join('');
   const peer = new window.Peer('bhstudio-' + code);
-  room = { code, peer, conns: new Map(), seated: new Set(), told: new Set(), live: false, people: 0, door: [] };
+  room = { code, peer, conns: new Map(), seated: new Set(), told: new Set(), live: false, people: 0, door: [], mods: new Set(), modKey: [...Array(12)].map(() => 'abcdefghijkmnpqrstuvwxyz23456789'[Math.floor(Math.random() * 31)]).join(''), sent: '' };
   peer.on('open', () => { room.live = true; toast('Live room ' + code + ' is open'); sfx('hired'); renderRoom(); });
   peer.on('error', (e) => { if (!room.live) { toast('Could not open a live room. Try again', true); room = null; renderRoom(); } });
   peer.on('disconnected', () => { try { peer.reconnect(); } catch (e) { /* closed */ } });
   peer.on('connection', (conn) => {
+    if (conn.metadata && conn.metadata.mod !== undefined) { // a mod working the door from their own computer
+      if (conn.metadata.mod !== room.modKey) { conn.on('open', () => { conn.send({ type: 'error', text: 'That mod link is not valid for this room' }); setTimeout(() => conn.close(), 300); }); return; }
+      conn.on('open', () => { room.mods.add(conn); room.sent = ''; pushMods(); toast('A mod joined the door'); });
+      conn.on('close', () => room.mods.delete(conn));
+      conn.on('data', (d) => { const en = d && room.door.find((x) => x.id === d.id); if (!en) return; if (d.type === 'let') doorLet(en); else if (d.type === 'deny') doorDeny(en); });
+      return;
+    }
     room.people++;
     let meta = null, parts = [], got = 0;
     conn.on('open', () => { const d = doorCfg(); conn.send({ type: 'hello', price: d.price, link: d.link }); });
@@ -507,6 +514,15 @@ $('door-price').value = localStorage.getItem('bhs_price') || '';
 $('door-link').value = localStorage.getItem('bhs_paylink') || '';
 $('door-price').addEventListener('change', (e) => { localStorage.setItem('bhs_price', String(Math.max(0, Math.min(500, Number(e.target.value) || 0)))); toast(doorCfg().price ? 'Seats now cost $' + doorCfg().price : 'Seats are free'); });
 $('door-link').addEventListener('change', (e) => { const v = e.target.value.trim(); if (v && !/^https:\/\//.test(v)) return toast('The payment link must start with https://', true); localStorage.setItem('bhs_paylink', v); toast(v ? 'Payment link saved' : 'Payment link cleared'); });
+async function doorLet(en) { room.door.splice(room.door.indexOf(en), 1); renderRoom(); await letIn(en); renderBoard(); }
+function doorDeny(en) { room.door.splice(room.door.indexOf(en), 1); clips.delete(en.id); try { en.conn.send({ type: 'error', text: 'The studio could not find your payment. Pay first, then send again' }); } catch (e) { /* left */ } renderRoom(); }
+// keep every mod's page in step with the door, the line and the verdicts
+function pushMods() {
+  if (!room || !room.mods.size) return;
+  const msg = { type: 'mod', price: doorCfg().price, door: room.door.map((e) => ({ id: e.id, name: e.name, title: e.title, paidAs: e.paidAs, seconds: e.seconds })), queue: state.subsList || [], seated: state.seats.filter((p) => p.sub).map((p) => ({ name: p.name, title: p.beat ? p.beat.title : '' })), board: (state.board || []).slice(0, 30).map((r) => ({ name: r.name, title: r.title, result: r.result })) };
+  const key = JSON.stringify(msg); if (key === room.sent) return; room.sent = key;
+  for (const c of room.mods) try { c.send(msg); } catch (e) { /* left */ }
+}
 function renderRoom() {
   const el = $('room-info');
   el.className = room ? 'show' : '';
@@ -518,19 +534,25 @@ function renderRoom() {
   const cp = Object.assign(document.createElement('button'), { className: 'mini', textContent: 'Copy link' });
   cp.addEventListener('click', () => { navigator.clipboard.writeText(JOIN_URL + '?room=' + room.code).then(() => toast('Join link copied')); });
   el.append(cp);
+  const modUrl = JOIN_URL.replace('join.html', 'mod.html') + '?room=' + room.code + '&key=' + room.modKey;
+  const mp = Object.assign(document.createElement('button'), { className: 'mini', textContent: 'Copy mod link' });
+  mp.addEventListener('click', () => { navigator.clipboard.writeText(modUrl).then(() => toast('Mod link copied. Only give it to people you trust')); });
+  el.append(' ', mp);
+  if (room.door.length) el.append(Object.assign(document.createElement('div'), { className: 'sub-h', textContent: 'At the door, waiting on payment (' + room.door.length + ')' }));
   for (const en of room.door) {
     const row = document.createElement('div'); row.className = 'row door';
     const yes = Object.assign(document.createElement('button'), { className: 'mini', textContent: 'Paid, let in' }), no = Object.assign(document.createElement('button'), { className: 'mini', textContent: 'Turn away' });
-    const out = () => { room.door.splice(room.door.indexOf(en), 1); renderRoom(); };
-    yes.addEventListener('click', async () => { out(); await letIn(en); renderBoard(); });
-    no.addEventListener('click', () => { out(); clips.delete(en.id); try { en.conn.send({ type: 'error', text: 'The studio could not find your payment. Pay first, then send again' }); } catch (e) { /* left */ } });
+    yes.addEventListener('click', () => doorLet(en));
+    no.addEventListener('click', () => doorDeny(en));
     row.append(Object.assign(document.createElement('b'), { textContent: en.name }), Object.assign(document.createElement('span'), { textContent: en.title + (en.paidAs ? ' · paid as ' + en.paidAs : '') }), yes, no);
     el.append(row);
   }
+  pushMods();
 }
 // tell each viewer when they get a desk and what the verdict was
 function roomUpdates() {
   if (!room) return;
+  pushMods();
   for (const p of state.seats) if (p.sub && p.beat && room.conns.has(p.beat.clip) && !room.seated.has(p.beat.clip)) { room.seated.add(p.beat.clip); try { room.conns.get(p.beat.clip).send({ type: 'seated' }); } catch (e) { /* left */ } }
   for (const r of state.board) if (r.clip && room.conns.has(r.clip) && !room.told.has(r.clip)) { room.told.add(r.clip); try { room.conns.get(r.clip).send({ type: 'result', result: r.result }); } catch (e) { /* left */ } }
 }
@@ -544,6 +566,10 @@ addEventListener('drop', (e) => { e.preventDefault(); if (e.dataTransfer && e.da
 function renderBoard() {
   $('subs-count').textContent = state.subs ? state.subs + ' waiting' : '';
   $('subs-board').innerHTML = '';
+  const line = state.subsList || [];
+  if (line.length) $('subs-board').append(Object.assign(document.createElement('div'), { className: 'sub-h', textContent: 'In line for a desk (' + line.length + ')' }));
+  line.forEach((q, i) => { const row = document.createElement('div'); row.className = 'row'; row.append(Object.assign(document.createElement('b'), { textContent: (i + 1) + '. ' + q.name }), Object.assign(document.createElement('span'), { textContent: q.title })); $('subs-board').append(row); });
+  if (state.board.length) $('subs-board').append(Object.assign(document.createElement('div'), { className: 'sub-h', textContent: 'Verdicts' }));
   for (const r of state.board) {
     const row = document.createElement('div'); row.className = 'row';
     row.append(Object.assign(document.createElement('b'), { textContent: r.name }), Object.assign(document.createElement('span'), { textContent: r.title }), Object.assign(document.createElement('i'), { textContent: r.result.toUpperCase(), className: r.result === 'signed' ? 'ok' : '' }));
