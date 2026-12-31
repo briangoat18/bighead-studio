@@ -13,6 +13,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { clean } from '../public/shared/clean.js';
+import { cleanChar } from '../public/shared/char.js';
 
 const PORT = Number(process.env.PORT) || 4748;
 const DATA_DIR = process.env.DATA_DIR || path.join(import.meta.dirname, 'data');
@@ -34,6 +35,7 @@ db.exec(`
   CREATE INDEX IF NOT EXISTS entries_room ON entries (room, status);
   CREATE INDEX IF NOT EXISTS entries_user ON entries (user_id, created_at);
 `);
+try { db.exec(`ALTER TABLE users ADD COLUMN char TEXT NOT NULL DEFAULT ''`); } catch (e) { /* already there */ }
 const q = (sql) => db.prepare(sql);
 const now = () => Date.now();
 
@@ -55,7 +57,7 @@ function userFor(req) {
   return u || null;
 }
 const isAdmin = (u) => !!u && ADMINS.has(u.email);
-const pub = (u) => ({ id: u.id, email: u.email, name: u.name, admin: isAdmin(u), signed: u.signed, sentHome: u.sent_home, fired: u.fired });
+const pub = (u) => ({ id: u.id, email: u.email, name: u.name, admin: isAdmin(u), signed: u.signed, sentHome: u.sent_home, fired: u.fired, char: u.char || '' });
 function goodName(raw) {
   const n = clean(String(raw || '').slice(0, 20)).replace(/[^A-Za-z0-9_ ]/g, '').replace(/\s+/g, ' ').trim();
   return n.length >= 2 && !n.includes('*') ? n : '';
@@ -129,7 +131,14 @@ async function route(req, url, ip) {
   }
   if (M === 'POST' && p === '/api/me') {
     if (!me) throw fail(401, 'Not signed in.');
-    const name = goodName((await readBody(req)).name);
+    const b = await readBody(req);
+    if (b.char !== undefined && b.name === undefined) { // the character they built
+      const char = cleanChar(b.char);
+      if (!char) throw fail(400, 'That character did not save. Try again.');
+      q('UPDATE users SET char = ? WHERE id = ?').run(char, me.id);
+      return { user: pub({ ...me, char }) };
+    }
+    const name = goodName(b.name);
     if (!name) throw fail(400, 'Pick a producer name: 2 to 20 letters or numbers, nothing vulgar.');
     q('UPDATE users SET name = ? WHERE id = ?').run(name, me.id);
     return { user: pub({ ...me, name }) };

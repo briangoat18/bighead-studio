@@ -6,6 +6,7 @@
 import { generateBeat, sanitizeBeat, STYLES } from './beat.js';
 import { offlineChat, applyTweak } from './offline.js';
 import { clean } from './clean.js';
+import { cleanChar } from './char.js';
 
 export const STAGES = ['Digging for sounds', 'Programming drums', 'Tuning the 808', 'Writing the melody', 'Mixing down'];
 const STAGE_SHARE = [0.12, 0.26, 0.2, 0.27, 0.15];
@@ -111,7 +112,7 @@ export class Studio {
   // A viewer who sent in their own beat takes the desk, beat already finished and waiting.
   hireSub(seat, sb) {
     const p = {
-      viewer: true, sub: true, rival: '', history: [], id: this.s.nextId++, seat, name: sb.name, style: 'trap', tag: 'Viewer',
+      viewer: true, sub: true, rival: '', history: [], id: this.s.nextId++, seat, name: sb.name, style: 'trap', tag: 'Viewer', char: sb.char || '',
       quirk: 'A viewer of the stream who sent in their own beat and badly wants the boss to sign it. Nervous, hopeful, a little cocky.', skill: 0.5,
       look: Math.floor(Math.random() * 1e6), morale: 70, shipped: 0, rejected: 0, beatNo: 1, status: 'reported', ready: true,
       stage: 0, line: '', lineAt: 0, chat: [], brain: 'viewer', job: 1,
@@ -381,7 +382,7 @@ export class Studio {
       if (name.includes('****')) name = 'Viewer ' + (this.s.nextId % 1000); // a vulgar name is not shown at all
       const title = clean(String(payload.title || '').slice(0, 40)) || 'Untitled';
       if (this.s.subs.length >= 64 || !payload.clip) return { ok: false };
-      this.s.subs.push({ name, title, clip: String(payload.clip).slice(0, 40), seconds: Number(payload.seconds) || 0 });
+      this.s.subs.push({ name, title, clip: String(payload.clip).slice(0, 40), seconds: Number(payload.seconds) || 0, char: cleanChar(payload.char) });
       const free = this.s.seats.find((x) => x.empty); if (free) free.hireAt = Math.min(free.hireAt, Date.now() + 800);
       this.changed();
       return { ok: true };
@@ -559,7 +560,7 @@ export class Studio {
           progress = done + STAGE_SHARE[p.stage] * Math.min(1, Math.max(0, 1 - (p.stageEndsAt - now) / span));
         }
         return {
-          seat: i, id: p.id, name: p.name, viewer: !!p.viewer, sub: !!p.sub, again: !!p.again, rival: p.rival || '', tag: p.tag, style: p.style, look: p.look, status: p.status, stage: p.stage,
+          seat: i, id: p.id, name: p.name, viewer: !!p.viewer, sub: !!p.sub, again: !!p.again, rival: p.rival || '', tag: p.tag, style: p.style, look: p.look, char: p.char || '', status: p.status, stage: p.stage,
           stageName: working ? STAGES[p.stage] : p.status === 'waiting' ? (p.sub ? (p.again ? 'One more chance. Picking another' : 'Signed. Picking the next one') : 'Picking their next beat') : 'Ready for review', progress, morale: p.morale, shipped: p.shipped,
           rejected: p.rejected, beatNo: p.beatNo, line: p.line, lineAt: p.lineAt, brain: p.brain, rush: !!p.rush,
           // while working you only hear the layers that are "done" so far

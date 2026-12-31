@@ -2,6 +2,7 @@
 // The host's game sends who is where, what is being said and where the boss is; this file only draws it.
 import { THREE, scene, camera, renderer, render, resize, setQuality, buildWorld, buildVault, buildRack, buildDesk, bake, makeActor, makeBoss, makeWeapon, setFace } from './world.js';
 import { sfx } from './audio.js';
+import { charOpts } from './shared/char.js';
 
 const SEATS = [...Array(8)].map((_, i) => ({ x: -9 + (i % 4) * 6, z: i < 4 ? -7 : 7, rot: i < 4 ? 0 : Math.PI }));
 const WORDS = { fists: 'SLAP!', chicken: 'SQUEAK!', bat: 'BONK!', pan: 'CLANG!', blaster: 'ZAP!' };
@@ -72,7 +73,7 @@ export function start(ui) {
       if (key !== d.key) {
         if (d.actor) { d.g.remove(d.actor.g); d.actor = null; }
         d.key = key;
-        if (p) { d.actor = makeActor(p[1]); d.g.add(d.actor.g); d.actor.g.visible = i !== you; }
+        if (p) { d.actor = makeActor(p[1], charOpts(p[6]) || {}); d.g.add(d.actor.g); d.actor.g.visible = i !== you; }
       }
       const sk = p ? p[0] + p[3] : 'empty';
       if (sk !== d.signKey) {

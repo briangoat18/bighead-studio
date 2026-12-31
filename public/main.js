@@ -3,6 +3,7 @@ import {
   H, buildWorld, buildVault, buildDesk, buildRack, makeActor, setFace, makeWeapon, makeHand, curlHand, WEAPONS,
 } from './world.js';
 import { clean } from './shared/clean.js';
+import { cleanChar, charOpts } from './shared/char.js';
 import * as acct from './account.js';
 import { clips, loadClip, Player, exportWav, exportSong, exportTape, audioStream, download, sfx, audio } from './audio.js';
 import { connectTwitch } from './twitch.js';
@@ -606,7 +607,7 @@ async function openRoom() {
             await act('resubmit', pid, { title: String(m.title || 'Untitled'), clip: id, seconds: Math.round(buf.duration) });
             room.conns.set(id, conn); toast(clean(String(m.name || 'A viewer').slice(0, 20)) + ' sent another submission'); sfx('ready'); parts = []; return;
           }
-          const entry = { id, conn, name: clean(String(m.name || 'Viewer').slice(0, 20)), title: clean(String(m.title || 'Untitled').slice(0, 40)), paidAs: clean(String(m.paidAs || '').slice(0, 40)), seconds: Math.round(buf.duration) };
+          const entry = { id, conn, name: clean(String(m.name || 'Viewer').slice(0, 20)), title: clean(String(m.title || 'Untitled').slice(0, 40)), paidAs: clean(String(m.paidAs || '').slice(0, 40)), seconds: Math.round(buf.duration), char: cleanChar(m.char) };
           if (known ? known.status === 'door' : doorCfg().price > 0) { // paid seats: they wait at the door until someone checks the payment
             if (room.door.length >= 60) throw new Error('full');
             room.door.push(entry); conn.send({ type: 'door' });
@@ -629,7 +630,7 @@ async function openRoom() {
 }
 function doorCfg() { const price = Math.max(0, Math.min(500, Number(localStorage.getItem('bhs_price')) || 0)), link = localStorage.getItem('bhs_paylink') || ''; return { price, link: /^https:\/\//.test(link) ? link : '' }; }
 async function letIn(en) {
-  await act('submit', 0, { name: en.name, title: en.title, clip: en.id, seconds: en.seconds });
+  await act('submit', 0, { name: en.name, title: en.title, clip: en.id, seconds: en.seconds, char: en.char });
   room.conns.set(en.id, en.conn); mark(en.conn, 'queued');
   try { en.conn.send({ type: 'queued', ahead: state.subs || 1 }); } catch (e) { /* left */ }
 }
@@ -685,7 +686,7 @@ let feedAt = 0;
 function roomFeed(nowMs) {
   if (!room || !room.byPid.size || nowMs - feedAt < 110) return;
   feedAt = nowMs;
-  const s = state.seats.map((p) => (p.empty ? 0 : [p.name, p.look, p.sub ? 1 : 0, p.again && p.status === 'waiting' ? 'again' : p.status, p.line || '', p.lineAt || 0]));
+  const s = state.seats.map((p) => (p.empty ? 0 : [p.name, p.look, p.sub ? 1 : 0, p.again && p.status === 'waiting' ? 'again' : p.status, p.line || '', p.lineAt || 0, p.char || '']));
   for (const [pid, c] of room.byPid) {
     const mine = state.seats.findIndex((p) => p.id === pid);
     if (mine < 0) { room.byPid.delete(pid); continue; }
@@ -1363,7 +1364,7 @@ function onState() {
     const id = p.empty ? null : p.id;
     if (d.id !== id) {
       if (d.actor) { if (firstState) d.g.remove(d.actor.g); else startLeaving(d); d.actor = null; }
-      if (id != null) { d.actor = makeActor(p.look); d.g.add(d.actor.g); d.dropT = 1; d.turn = 0; if (!firstState) { startWalk(d, hirePath(d)); d.actor.g.rotation.set(0, -Math.PI / 2, 0); setFace(d.actor, 'happy'); } }
+      if (id != null) { d.actor = makeActor(p.look, charOpts(p.char) || {}); d.g.add(d.actor.g); d.dropT = 1; d.turn = 0; if (!firstState) { startWalk(d, hirePath(d)); d.actor.g.rotation.set(0, -Math.PI / 2, 0); setFace(d.actor, 'happy'); } }
       d.id = id;
     }
     const col = p.empty ? STATUS_COLOR.empty : STATUS_COLOR[p.status] || 0x6ff0b4;
@@ -1628,7 +1629,7 @@ function frame(nowMs) {
     d.mark.visible = !!p && p.status === 'reported';
     d.ring.rotation.z = t * 2;
     if (d.mark.visible) { d.mark.rotation.y = t * 2.4; d.mark.position.y = 2.95 + Math.sin(t * 3) * 0.06; }
-    if (p && !p.empty && !d.actor && !d.leaving.length && d.id === p.id) { d.actor = makeActor(p.look); d.g.add(d.actor.g); } // safety net
+    if (p && !p.empty && !d.actor && !d.leaving.length && d.id === p.id) { d.actor = makeActor(p.look, charOpts(p.char) || {}); d.g.add(d.actor.g); } // safety net
     if (d.walk && d.actor) walkStep(d, dt);
     else if (d.away && d.actor && p && !p.empty) standStep(d, p, t, dt, (armed && (target === d || aimTarget === d)) || (confirmFire && confirmFire.id === p.id));
     else if (d.actor && p && !p.empty) {
@@ -1646,12 +1647,12 @@ function frame(nowMs) {
       a.pivot.position.x = threatened ? Math.sin(t * 46) * 0.007 : 0;
       a.pivot.position.y = 0.62 + Math.abs(Math.sin(ph / 2)) * 0.012;
       const speed = p.rush ? 34 : 13;
-      a.arms[0].rotation.x = ready ? -0.55 : Math.sin(t * speed) * 0.05; // resting forward on the lap, never behind the chair
-      a.arms[1].rotation.x = ready ? -1.9 + Math.sin(t * 7) * 0.25 : Math.sin(t * speed + 2) * 0.05; // waves you over when ready
+      a.arms[0].rotation.x = ready ? 0 : Math.sin(t * speed) * 0.05; // stays in front, on the lap
+      a.arms[1].rotation.x = ready ? 1.25 + Math.sin(t * 7) * 0.2 : Math.sin(t * speed + 2) * 0.05; // waves you over when ready
       // fingers and forearms do the typing, the torso leans in and breathes, and now and then they stretch
       const cyc = (t * 0.07 + d.i * 0.37) % 1, stretch = !ready && !threatened && !p.rush ? sstep(0.9, 0.93, cyc) * (1 - sstep(0.97, 1, cyc)) : 0;
       a.fores[0].rotation.x = ready ? 0 : Math.sin(t * speed * 1.7) * 0.09 * (1 - stretch) - stretch * 0.5;
-      a.fores[1].rotation.x = ready ? -0.5 : Math.sin(t * speed * 1.7 + 2.4) * 0.09 * (1 - stretch) - stretch * 0.5;
+      a.fores[1].rotation.x = ready ? 0.55 + Math.sin(t * 7 + 1) * 0.2 : Math.sin(t * speed * 1.7 + 2.4) * 0.09 * (1 - stretch) - stretch * 0.5;
       if (stretch) { a.arms[0].rotation.x = a.arms[1].rotation.x = -stretch * 0.5; a.head.rotation.x = -stretch * 0.3; }
       a.upper.rotation.set((ready ? -0.04 : 0.09) + Math.sin(t * 1.4 + d.i) * 0.012 - stretch * 0.22 + (threatened ? 0.05 : 0), Math.sin(ph / 2) * 0.03 * (1 - stretch), Math.sin(ph / 4) * 0.02);
       if (d.dropT < 1) { d.dropT = Math.min(1, d.dropT + dt / 0.7); const q = d.dropT; a.g.position.y = (1 - q) * (1 - q) * 3.2 + Math.sin(q * Math.PI) * 0.12; a.g.scale.setScalar(0.6 + 0.4 * q); }
