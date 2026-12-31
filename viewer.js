@@ -1,6 +1,6 @@
 // The fan's side of fan mode: a seat in the studio, seen from the chair.
 // The host's game sends who is where, what is being said and where the boss is; this file only draws it.
-import { THREE, scene, camera, renderer, render, resize, setQuality, buildWorld, buildVault, buildRack, buildDesk, bake, makeActor, makeBoss, makeWeapon, setFace } from './world.js';
+import { THREE, scene, camera, renderer, render, resize, setQuality, buildWorld, buildVault, buildRack, buildDesk, bake, makeActor, makeBoss, makeWeapon, setFace, emotePose } from './world.js';
 import { sfx } from './audio.js';
 import { charOpts } from './shared/char.js';
 
@@ -119,6 +119,7 @@ export function start(ui) {
       sync();
     },
     fx(msg) {
+      if (String(msg.k).startsWith('em:')) { const d = desks[msg.seat]; if (d) d.emote = { k: msg.k.slice(3), t: 0 }; return; }
       bossT.swing = 0;
       const d = desks[msg.seat]; if (d) d.hitT = 0;
       if (msg.seat === you) { shake = msg.k === 'fists' || msg.k === 'chicken' ? 0.35 : 0.8; ui.hit(WORDS[msg.k] || 'OW!'); try { sfx(SOUNDS[msg.k] || 'slap'); } catch (e) { /* no sound yet */ } if (navigator.vibrate) navigator.vibrate(msg.k === 'fists' ? 80 : [120, 40, 160]); }
@@ -160,6 +161,7 @@ export function start(ui) {
         const near = Math.hypot(boss.g.position.x - SEATS[i].x, boss.g.position.z - SEATS[i].z) < 4.5;
         let hy = 0; if (near) { hy = Math.atan2(-(boss.g.position.x - SEATS[i].x), -(boss.g.position.z - SEATS[i].z)) - SEATS[i].rot; hy = Math.max(-1.4, Math.min(1.4, Math.atan2(Math.sin(hy), Math.cos(hy)))); }
         a.head.rotation.y += (hy - a.head.rotation.y) * Math.min(1, dt * 5);
+        if (d.emote && !emotePose(a, d.emote.k, (d.emote.t += dt))) d.emote = null;
         if (d.hitT >= 0) { d.hitT += dt; a.head.rotation.z = Math.sin(d.hitT * 30) * 0.5 * Math.max(0, 1 - d.hitT / 0.7); if (d.hitT > 1.6) { d.hitT = -1; a.head.rotation.z = 0; setFace(a, 'idle'); } }
       });
 

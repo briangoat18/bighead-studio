@@ -298,6 +298,8 @@ export function exportTape(beats) {
 }
 // The game's sound as a stream, for the clip recorder.
 export function audioStream() { const c = audio(); const d = c.createMediaStreamDestination(); master.connect(d); return d.stream; }
+let liveOut = null; // one shared feed of the game's sound, for fans who turn sound on
+export function liveStream() { return liveOut || (liveOut = audioStream()); }
 async function renderWav(seconds, schedule) {
   const sr = 44100;
   const off = new OfflineAudioContext(2, Math.ceil(seconds * sr), sr);

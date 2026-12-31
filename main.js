@@ -1,11 +1,11 @@
 import {
   THREE, HX, HZ, LOBBY, OFFICE_Z1, M, scene, overlay, camera, bake, onQualityDrop, cycleSkin, discoMats, canvas, render, setQuality, getQuality, boxes, textTexture, fitText,
-  H, buildWorld, buildVault, buildDesk, buildRack, makeActor, setFace, makeWeapon, makeHand, curlHand, WEAPONS,
+  H, buildWorld, buildVault, buildDesk, buildRack, makeActor, setFace, makeWeapon, makeHand, curlHand, WEAPONS, emotePose, EMOTES,
 } from './world.js';
 import { clean } from './shared/clean.js';
 import { cleanChar, charOpts } from './shared/char.js';
 import * as acct from './account.js';
-import { clips, loadClip, Player, exportWav, exportSong, exportTape, audioStream, download, sfx, audio } from './audio.js';
+import { clips, loadClip, Player, exportWav, exportSong, exportTape, audioStream, liveStream, download, sfx, audio } from './audio.js';
 import { connectTwitch } from './twitch.js';
 import { Studio } from './shared/studio.js';
 import { DRUMS, fileSafe, beatToMidi } from './shared/beat.js';
@@ -562,27 +562,34 @@ async function openRoom() {
   if (!isOwner()) { toast('Sign in as the studio owner to open a live session', true); return; }
   let code = [...Array(5)].map(() => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[Math.floor(Math.random() * 32)]).join(''), key = '';
   if (acct.API) { // the accounts server hands out the room, and gives back the same one after a reload
-    opening = true; const d = doorCfg(), r = await acct.call('POST', '/api/rooms', { price: d.price, payLink: d.link }); opening = false;
+    opening = true; const d = doorCfg(), r = await acct.call('POST', '/api/rooms', { price: d.price, prio: d.prio, payLink: d.link }); opening = false;
     if (r.error) { toast(r.error, true); return; }
     code = r.room.code; key = r.room.modKey;
   }
   const peer = new window.Peer('bhstudio-' + code);
-  room = { code, peer, conns: new Map(), seated: new Set(), told: new Set(), live: false, people: 0, door: [], mods: new Set(), byPid: new Map(), modKey: key || [...Array(12)].map(() => 'abcdefghijkmnpqrstuvwxyz23456789'[Math.floor(Math.random() * 31)]).join(''), sent: '' };
+  room = { code, peer, listeners: new Set(), mediaKey: '', conns: new Map(), seated: new Set(), told: new Set(), live: false, people: 0, door: [], mods: new Set(), byPid: new Map(), modKey: key || [...Array(12)].map(() => 'abcdefghijkmnpqrstuvwxyz23456789'[Math.floor(Math.random() * 31)]).join(''), sent: '' };
   peer.on('open', () => { room.live = true; toast('Live room ' + code + ' is open'); sfx('hired'); renderRoom(); });
   peer.on('error', (e) => { if (!room.live) { toast('Could not open a live room. Try again', true); room = null; renderRoom(); } });
   peer.on('disconnected', () => { try { peer.reconnect(); } catch (e) { /* closed */ } });
   peer.on('connection', (conn) => {
     if (conn.metadata && conn.metadata.mod !== undefined) { // a mod working the door from their own computer
       if (conn.metadata.mod !== room.modKey) { conn.on('open', () => { conn.send({ type: 'error', text: 'That mod link is not valid for this room' }); setTimeout(() => conn.close(), 300); }); return; }
-      conn.on('open', () => { room.mods.add(conn); room.sent = ''; pushMods(); toast('A mod joined the door'); });
+      conn.on('open', () => { room.mods.add(conn); room.sent = ''; pushMods(); toast(conn.metadata.overlay ? 'Stream overlay connected' : 'A mod joined the door'); });
       conn.on('close', () => room.mods.delete(conn));
       conn.on('data', (d) => { const en = d && room.door.find((x) => x.id === d.id); if (!en) return; if (d.type === 'let') doorLet(en); else if (d.type === 'deny') doorDeny(en); });
       return;
     }
     room.people++;
     let meta = null, parts = [], got = 0;
-    conn.on('open', () => { const d = doorCfg(); conn.send({ type: 'hello', price: d.price, link: d.link }); });
+    conn.on('open', () => { const d = doorCfg(); conn.send({ type: 'hello', price: d.price, prio: d.prio, link: d.link }); });
     conn.on('data', async (d) => {
+      if (d && d.type === 'sound') { // a seated fan turned sound on or off: send them what the studio is playing
+        if (conn.call) { try { conn.call.close(); } catch (e) { /* gone */ } conn.call = null; }
+        room.listeners.delete(conn);
+        if (d.on && pidOf(conn) != null) { try { conn.call = room.peer.call(conn.peer, liveStream()); room.listeners.add(conn); room.mediaKey = ''; } catch (e) { /* no audio yet */ } }
+        return;
+      }
+      if (d && d.type === 'emote') { const pid = pidOf(conn), i = state.seats.findIndex((p) => p.id === pid), now = Date.now(); if (i >= 0 && EMOTES[d.k] && now - (conn.emAt || 0) > 1500 && desks[i]) { conn.emAt = now; desks[i].emote = { k: d.k, t: 0 }; roomFx('em:' + d.k, i); } return; }
       if (d && d.type === 'say') { const pid = pidOf(conn); if (pid != null) act('vsay', pid, { text: String(d.text || '') }); return; }
       if (d && d.type === 'beat') { meta = d; parts = []; got = 0; return; }
       if (d && d.type === 'end' && meta) {
@@ -605,10 +612,10 @@ async function openRoom() {
           const pid = pidOf(conn);
           if (pid != null) { // already at a desk: this is their next beat, no door, no line
             await act('resubmit', pid, { title: String(m.title || 'Untitled'), clip: id, seconds: Math.round(buf.duration) });
-            room.conns.set(id, conn); toast(clean(String(m.name || 'A viewer').slice(0, 20)) + ' sent another submission'); sfx('ready'); parts = []; return;
+            room.conns.set(id, conn); recapPut((r) => { r.seats++; }); toast(clean(String(m.name || 'A viewer').slice(0, 20)) + ' sent another submission'); sfx('ready'); parts = []; return;
           }
-          const entry = { id, conn, name: clean(String(m.name || 'Viewer').slice(0, 20)), title: clean(String(m.title || 'Untitled').slice(0, 40)), paidAs: clean(String(m.paidAs || '').slice(0, 40)), seconds: Math.round(buf.duration), char: cleanChar(m.char) };
-          if (known ? known.status === 'door' : doorCfg().price > 0) { // paid seats: they wait at the door until someone checks the payment
+          const entry = { id, conn, name: clean(String(m.name || 'Viewer').slice(0, 20)), title: clean(String(m.title || 'Untitled').slice(0, 40)), paidAs: clean(String(m.paidAs || '').slice(0, 40)), seconds: Math.round(buf.duration), char: cleanChar(m.char), prio: known ? !!known.prio : !!m.prio && doorCfg().prio > 0 };
+          if (known ? known.status === 'door' : doorCfg().price > 0 || entry.prio) { // paid seats: they wait at the door until someone checks the payment
             if (room.door.length >= 60) throw new Error('full');
             room.door.push(entry); conn.send({ type: 'door' });
             toast(entry.name + ' is at the door. Press Tab to check their payment'); sfx('ready'); renderRoom();
@@ -628,25 +635,29 @@ async function openRoom() {
   });
   renderRoom();
 }
-function doorCfg() { const price = Math.max(0, Math.min(500, Number(localStorage.getItem('bhs_price')) || 0)), link = localStorage.getItem('bhs_paylink') || ''; return { price, link: /^https:\/\//.test(link) ? link : '' }; }
+function doorCfg() { const price = Math.max(0, Math.min(500, Number(localStorage.getItem('bhs_price')) || 0)), prio = Math.max(0, Math.min(500, Number(localStorage.getItem('bhs_prio')) || 0)), link = localStorage.getItem('bhs_paylink') || ''; return { price, prio, link: /^https:\/\//.test(link) ? link : '' }; }
 async function letIn(en) {
-  await act('submit', 0, { name: en.name, title: en.title, clip: en.id, seconds: en.seconds, char: en.char });
-  room.conns.set(en.id, en.conn); mark(en.conn, 'queued');
+  await act('submit', 0, { name: en.name, title: en.title, clip: en.id, seconds: en.seconds, char: en.char, prio: en.prio });
+  room.conns.set(en.id, en.conn); mark(en.conn, 'queued'); recapPut((r) => { r.seats++; });
   try { en.conn.send({ type: 'queued', ahead: state.subs || 1 }); } catch (e) { /* left */ }
 }
 $('door-price').value = localStorage.getItem('bhs_price') || '';
 $('door-link').value = localStorage.getItem('bhs_paylink') || '';
 $('door-price').addEventListener('change', (e) => { localStorage.setItem('bhs_price', String(Math.max(0, Math.min(500, Number(e.target.value) || 0)))); toast(doorCfg().price ? 'Seats now cost $' + doorCfg().price : 'Seats are free'); syncDoor(); });
-function syncDoor() { if (acct.API && room) { const d = doorCfg(); acct.call('POST', '/api/rooms', { price: d.price, payLink: d.link }); } }
+function syncDoor() { if (acct.API && room) { const d = doorCfg(); acct.call('POST', '/api/rooms', { price: d.price, prio: d.prio, payLink: d.link }); } }
+$('door-prio').value = localStorage.getItem('bhs_prio') || '';
+$('door-prio').addEventListener('change', (e) => { localStorage.setItem('bhs_prio', String(Math.max(0, Math.min(500, Number(e.target.value) || 0)))); toast(doorCfg().prio ? 'Priority seats now cost $' + doorCfg().prio : 'Priority seats are off'); syncDoor(); });
 $('door-link').addEventListener('change', (e) => { const v = e.target.value.trim(); if (v && !/^https:\/\//.test(v)) return toast('The payment link must start with https://', true); localStorage.setItem('bhs_paylink', v); syncDoor(); toast(v ? 'Payment link saved' : 'Payment link cleared'); });
-async function doorLet(en) { room.door.splice(room.door.indexOf(en), 1); renderRoom(); await letIn(en); renderBoard(); }
+async function doorLet(en) { room.door.splice(room.door.indexOf(en), 1); renderRoom(); const c = doorCfg(), paid = en.prio ? c.prio : c.price; if (paid > 0) recapPut((r) => { r.paid++; r.money += paid; }); await letIn(en); renderBoard(); }
 // tell the accounts server where a fan now stands, so their place and their record are kept
 function mark(conn, status) { if (acct.API && room && conn && conn.eid) acct.call('POST', '/api/rooms/' + room.code + '/entries/' + conn.eid, { status }); }
 function doorDeny(en) { room.door.splice(room.door.indexOf(en), 1); clips.delete(en.id); mark(en.conn, 'denied'); try { en.conn.send({ type: 'error', text: 'The studio could not find your payment. Pay first, then send again' }); } catch (e) { /* left */ } renderRoom(); }
+setInterval(() => pushMods(), 700); // the overlay follows the review card as it opens and closes
 // keep every mod's page in step with the door, the line and the verdicts
 function pushMods() {
   if (!room || !room.mods.size) return;
-  const msg = { type: 'mod', price: doorCfg().price, door: room.door.map((e) => ({ id: e.id, name: e.name, title: e.title, paidAs: e.paidAs, seconds: e.seconds })), queue: state.subsList || [], seated: state.seats.filter((p) => p.sub).map((p) => ({ name: p.name, title: p.beat ? p.beat.title : '' })), board: (state.board || []).slice(0, 30).map((r) => ({ name: r.name, title: r.title, result: r.result })) };
+  const np = mode === 'viewer' ? deckBeat() : null, nb = np && np.sub && np.beat;
+  const msg = { type: 'mod', code: room.code, now: nb ? { name: np.name, title: nb.title, char: np.char || '', kind: ytOf(nb) ? 'yt' : emOf(nb) || 'file' } : null, price: doorCfg().price, door: room.door.map((e) => ({ id: e.id, name: e.name, title: e.title, paidAs: e.paidAs, seconds: e.seconds, prio: e.prio ? doorCfg().prio : 0 })), queue: state.subsList || [], seated: state.seats.filter((p) => p.sub).map((p) => ({ name: p.name, title: p.beat ? p.beat.title : '' })), board: (state.board || []).slice(0, 30).map((r) => ({ name: r.name, title: r.title, result: r.result, at: r.at })) };
   const key = JSON.stringify(msg); if (key === room.sent) return; room.sent = key;
   for (const c of room.mods) try { c.send(msg); } catch (e) { /* left */ }
 }
@@ -665,6 +676,9 @@ function renderRoom() {
   const mp = Object.assign(document.createElement('button'), { className: 'mini', textContent: 'Copy mod link' });
   mp.addEventListener('click', () => { navigator.clipboard.writeText(modUrl).then(() => toast('Mod link copied. Only give it to people you trust')); });
   el.append(' ', mp);
+  const ov = Object.assign(document.createElement('button'), { className: 'mini', textContent: 'Copy overlay link' });
+  ov.addEventListener('click', () => { navigator.clipboard.writeText(JOIN_URL.replace('join.html', 'overlay.html') + '?room=' + room.code + '&key=' + room.modKey).then(() => toast('Overlay link copied. Add it in OBS as a Browser source, 1920 by 1080')); });
+  el.append(' ', ov);
   const end = Object.assign(document.createElement('button'), { className: 'mini', textContent: 'End session' });
   end.addEventListener('click', () => { if (end.dataset.sure) endSession(); else { end.dataset.sure = 1; end.textContent = 'Click again to end it for everyone'; setTimeout(() => { delete end.dataset.sure; end.textContent = 'End session'; }, 4000); } });
   el.append(' ', end);
@@ -674,11 +688,34 @@ function renderRoom() {
     const yes = Object.assign(document.createElement('button'), { className: 'mini', textContent: 'Paid, let in' }), no = Object.assign(document.createElement('button'), { className: 'mini', textContent: 'Turn away' });
     yes.addEventListener('click', () => doorLet(en));
     no.addEventListener('click', () => doorDeny(en));
-    row.append(Object.assign(document.createElement('b'), { textContent: en.name }), Object.assign(document.createElement('span'), { textContent: en.title + (en.paidAs ? ' · paid as ' + en.paidAs : '') }), yes, no);
+    row.append(Object.assign(document.createElement('b'), { textContent: en.name }), Object.assign(document.createElement('span'), { textContent: (en.prio ? 'PRIORITY $' + doorCfg().prio + ' · ' : '') + en.title + (en.paidAs ? ' · paid as ' + en.paidAs : '') }), yes, no);
     el.append(row);
   }
+  // the line: who is next, and the boss can change it
+  const line = state.subsList || []; room.lineKey = JSON.stringify(line);
+  if (line.length) el.append(Object.assign(document.createElement('div'), { className: 'sub-h', textContent: 'In line for a desk (' + line.length + ')' }));
+  line.forEach((s, i) => {
+    const row = document.createElement('div'); row.className = 'row line';
+    const btn = (label, fn, off) => { const b = Object.assign(document.createElement('button'), { className: 'mini', textContent: label, disabled: !!off }); b.addEventListener('click', fn); return b; };
+    row.append(Object.assign(document.createElement('b'), { textContent: (i + 1) + '. ' + s.name }), Object.assign(document.createElement('span'), { textContent: (s.prio ? 'PRIORITY · ' : '') + s.title }),
+      btn('Next up', () => act('subMove', 0, { clip: s.clip, dir: 0 }), i === 0), btn('Up', () => act('subMove', 0, { clip: s.clip, dir: -1 }), i === 0), btn('Down', () => act('subMove', 0, { clip: s.clip, dir: 1 }), i === line.length - 1), btn('Skip', () => lineSkip(s)));
+    el.append(row);
+  });
   pushMods();
 }
+async function lineSkip(s) { // out of the line without a seat
+  const c = room.conns.get(s.clip); await act('subDrop', 0, { clip: s.clip }); clips.delete(s.clip); room.conns.delete(s.clip);
+  if (c) { mark(c, 'denied'); try { c.send({ type: 'error', text: 'The studio skipped your submission this time. Send another when you are ready' }); } catch (e) { /* left */ } }
+  toast(s.name + ' was skipped');
+}
+// fans with sound on: files and beats reach them as live audio; a YouTube video plays on their own phone in step with the boss
+setInterval(() => {
+  if (!room || !room.listeners.size) return;
+  const p = mode === 'viewer' ? deckBeat() : null, b = p && p.beat;
+  const msg = b && ytOf(b) ? { type: 'media', kind: 'yt', id: ytOf(b), t: Math.round(yt.time), on: yt.state === 1 } : b && emOf(b) ? { type: 'media', kind: emOf(b) } : { type: 'media', kind: '' };
+  const key = JSON.stringify(msg); if (msg.kind !== 'yt' && key === room.mediaKey) return; room.mediaKey = key;
+  for (const c of room.listeners) try { c.send(msg); } catch (e) { room.listeners.delete(c); }
+}, 1000);
 // tell each viewer when they get a desk and what the verdict was
 function pidOf(conn) { for (const [pid, c] of room.byPid) if (c === conn && state.seats.some((p) => p.id === pid)) return pid; return null; }
 // seated viewers watch the room from their chair: send them who is where, what is being said, and where the boss is
@@ -697,18 +734,52 @@ setInterval(() => roomFeed(performance.now()), 60); // on a timer, so fans keep 
 function roomFx(k, seat) { if (room) for (const c of room.byPid.values()) try { c.send({ type: 'fx', k, seat }); } catch (e) { /* left */ } }
 function roomUpdates() {
   if (!room) return;
+  if (mode === 'board' && room.lineKey !== JSON.stringify(state.subsList || [])) renderRoom();
   for (const p of state.seats) if (p.sub && p.beat && room.conns.has(p.beat.clip)) room.byPid.set(p.id, room.conns.get(p.beat.clip));
   pushMods();
   for (const p of state.seats) if (p.sub && p.beat && room.conns.has(p.beat.clip) && !room.seated.has(p.beat.clip)) { room.seated.add(p.beat.clip); mark(room.conns.get(p.beat.clip), 'seated'); try { room.conns.get(p.beat.clip).send({ type: 'seated' }); } catch (e) { /* left */ } }
-  for (const r of state.board) if (r.clip && room.conns.has(r.clip) && !room.told.has(r.clip + r.result + r.at)) { room.told.add(r.clip + r.result + r.at); if (['signed', 'sent home', 'fired'].includes(r.result)) mark(room.conns.get(r.clip), r.result); try { room.conns.get(r.clip).send({ type: 'result', result: r.result }); } catch (e) { /* left */ } }
+  for (const r of state.board) if (r.clip && room.conns.has(r.clip) && !room.told.has(r.clip + r.result + r.at)) { room.told.add(r.clip + r.result + r.at); recapPut((x) => { x.results.push({ name: r.name, title: r.title, result: r.result }); }); if (['signed', 'sent home', 'fired'].includes(r.result)) mark(room.conns.get(r.clip), r.result); try { room.conns.get(r.clip).send({ type: 'result', result: r.result }); } catch (e) { /* left */ } }
 }
 $('room-open').addEventListener('click', () => openRoom());
 async function endSession() {
   if (!room) return;
   if (acct.API) await acct.call('POST', '/api/rooms/' + room.code + '/close');
   for (const c of [...room.conns.values(), ...room.door.map((e) => e.conn)]) try { c.send({ type: 'error', text: 'The session has ended. Thanks for pulling up' }); } catch (e) { /* left */ }
+  const rc = recapGet(), code = room.code; try { localStorage.removeItem('bhs_recap_' + code); } catch (e) { /* private mode */ }
   const pr = room.peer; room = null; setTimeout(() => { try { pr.destroy(); } catch (e) { /* closed */ } }, 400);
-  toast('Session ended'); renderRoom();
+  toast('Session ended'); renderRoom(); showSessionRecap(rc, code);
+}
+// ---------- session recap: what happened, kept as the session goes so a reload does not lose it ----------
+function recapGet() { try { const r = JSON.parse(localStorage.getItem('bhs_recap_' + room.code)); if (r && Array.isArray(r.results)) return r; } catch (e) { /* none yet */ } return { at: Date.now(), seats: 0, paid: 0, money: 0, results: [] }; }
+function recapPut(fn) { if (!room) return; const r = recapGet(); fn(r); try { localStorage.setItem('bhs_recap_' + room.code, JSON.stringify(r)); } catch (e) { /* private mode */ } }
+function showSessionRecap(rc, code) {
+  const n = (k) => rc.results.filter((r) => r.result === k).length, signed = rc.results.filter((r) => r.result === 'signed');
+  const stats = [['Submissions', rc.seats], ['Signed', n('signed')], ['Sent home', n('sent home')], ['Fired', n('fired')]]; if (rc.money > 0) stats.push(['Collected', '$' + rc.money]);
+  const day = new Date(rc.at).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+  const text = ['Bighead Studio session recap, ' + day, stats.map(([k, v]) => v + ' ' + k.toLowerCase()).join(', '), signed.length ? 'Signed: ' + signed.map((r) => r.name + ' (' + r.title + ')').join(', ') : 'Nobody got signed.', 'killbighead.com'].join('\n');
+  const box = document.createElement('div'); box.id = 'recap';
+  const card = document.createElement('div'); card.className = 'rc-card';
+  const el = (tag, cls, txt) => Object.assign(document.createElement(tag), { className: cls, textContent: txt });
+  card.append(el('div', 'rc-eye', 'Room ' + code + '  ·  ' + day), el('h2', '', 'Session recap'));
+  const grid = el('div', 'rc-grid', ''); for (const [k, v] of stats) { const t = el('div', 'rc-stat' + (k === 'Signed' ? ' ok' : k === 'Collected' ? ' gold' : ''), ''); t.append(el('b', '', String(v)), el('span', '', k)); grid.append(t); } card.append(grid);
+  card.append(el('div', 'rc-eye', signed.length ? 'Signed this session' : 'Nobody got signed this session'));
+  const list = el('div', 'rc-list', ''); for (const r of signed.slice(0, 30)) { const row = el('div', 'rc-row', ''); row.append(el('b', '', r.name), el('span', '', r.title)); list.append(row); } card.append(list);
+  const btns = el('div', 'rc-btns', '');
+  const b = (label, fn, cls = 'mini') => { const x = el('button', cls, label); x.addEventListener('click', fn); btns.append(x); };
+  b('Copy recap', () => navigator.clipboard.writeText(text).then(() => toast('Recap copied'), () => toast('Could not copy here', true)));
+  b('Save image', () => {
+    const cv = document.createElement('canvas'); cv.width = 1080; cv.height = 1350; const g = cv.getContext('2d');
+    g.fillStyle = '#060607'; g.fillRect(0, 0, 1080, 1350); g.fillStyle = '#e5182a'; g.fillRect(0, 0, 1080, 14);
+    g.fillStyle = '#9a978f'; g.font = '600 34px Barlow Condensed, system-ui'; g.fillText(('BIGHEAD STUDIO  ·  ' + day).toUpperCase(), 70, 120);
+    g.fillStyle = '#f5f1ea'; g.font = '700 130px Barlow Condensed, system-ui'; g.fillText('SESSION RECAP', 70, 250);
+    stats.forEach(([k, v], i) => { const x = 70 + (i % 3) * 320, y = 330 + Math.floor(i / 3) * 210; g.fillStyle = '#15151a'; g.beginPath(); g.roundRect(x, y, 296, 186, 24); g.fill(); g.fillStyle = k === 'Signed' ? '#39d98a' : k === 'Collected' ? '#e9c46a' : '#f5f1ea'; g.font = '700 96px Barlow Condensed, system-ui'; g.fillText(String(v), x + 26, y + 108); g.fillStyle = '#9a978f'; g.font = '600 30px Barlow Condensed, system-ui'; g.fillText(k.toUpperCase(), x + 26, y + 156); });
+    let y = 330 + Math.ceil(stats.length / 3) * 210 + 60; g.fillStyle = '#ff3b47'; g.font = '600 32px Barlow Condensed, system-ui'; g.fillText(signed.length ? 'SIGNED THIS SESSION' : 'NOBODY GOT SIGNED THIS SESSION', 70, y); y += 62;
+    for (const r of signed.slice(0, 9)) { g.fillStyle = '#f5f1ea'; g.font = '700 46px Barlow Condensed, system-ui'; g.fillText(r.name.toUpperCase(), 70, y); const w = g.measureText(r.name.toUpperCase()).width; g.fillStyle = '#9a978f'; g.font = '600 38px Barlow Condensed, system-ui'; g.fillText(fitText ? String(r.title).slice(0, 34) : r.title, 70 + w + 24, y); y += 62; }
+    g.fillStyle = '#9a978f'; g.font = '600 34px Barlow Condensed, system-ui'; g.fillText('KILLBIGHEAD.COM', 70, 1290);
+    cv.toBlob((blob) => { download(blob, 'bighead-studio-recap.png'); toast('Recap image saved'); });
+  });
+  b('Close', () => box.remove(), 'mini red');
+  card.append(btns); box.append(card); document.body.append(box);
 }
 // ---------- the owner's account, on the Tab screen ----------
 function renderAcct() {
@@ -745,6 +816,7 @@ function renderBoard() {
   $('mode-ai').classList.toggle('on', !state.fan); $('mode-fan').classList.toggle('on', !!state.fan);
   $('subs-board').innerHTML = '';
   const line = state.subsList || [];
+  if (room) line.length = 0; // an open room shows the line above, with its controls
   if (line.length) $('subs-board').append(Object.assign(document.createElement('div'), { className: 'sub-h', textContent: 'In line for a desk (' + line.length + ')' }));
   line.forEach((q, i) => { const row = document.createElement('div'); row.className = 'row'; row.append(Object.assign(document.createElement('b'), { textContent: (i + 1) + '. ' + q.name }), Object.assign(document.createElement('span'), { textContent: q.title })); $('subs-board').append(row); });
   if (state.board.length) $('subs-board').append(Object.assign(document.createElement('div'), { className: 'sub-h', textContent: 'Verdicts' }));
@@ -1655,6 +1727,7 @@ function frame(nowMs) {
       a.fores[1].rotation.x = ready ? 0.55 + Math.sin(t * 7 + 1) * 0.2 : Math.sin(t * speed * 1.7 + 2.4) * 0.09 * (1 - stretch) - stretch * 0.5;
       if (stretch) { a.arms[0].rotation.x = a.arms[1].rotation.x = -stretch * 0.5; a.head.rotation.x = -stretch * 0.3; }
       a.upper.rotation.set((ready ? -0.04 : 0.09) + Math.sin(t * 1.4 + d.i) * 0.012 - stretch * 0.22 + (threatened ? 0.05 : 0), Math.sin(ph / 2) * 0.03 * (1 - stretch), Math.sin(ph / 4) * 0.02);
+      if (d.emote && !emotePose(a, d.emote.k, (d.emote.t += dt))) d.emote = null;
       if (d.dropT < 1) { d.dropT = Math.min(1, d.dropT + dt / 0.7); const q = d.dropT; a.g.position.y = (1 - q) * (1 - q) * 3.2 + Math.sin(q * Math.PI) * 0.12; a.g.scale.setScalar(0.6 + 0.4 * q); }
       else { a.g.position.y = 0; a.g.scale.setScalar(1); }
       if (p.beat && p.layers >= 1) { const dist = Math.hypot(d.seat.x - me.x, d.seat.z - me.z); if (dist < nearD) { nearD = dist; nearest = p; } }

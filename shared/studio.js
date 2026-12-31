@@ -377,12 +377,20 @@ export class Studio {
       this.s.subs = []; this.s.seats.forEach((x, i) => { if (!x.empty && x.sub) this.s.seats[i] = { empty: true, hireAt: Date.now() + 900 }; }); this.changed();
       return { ok: true };
     }
+    if (type === 'subMove' || type === 'subDrop') { // the boss runs the line: up, down, straight to the front, or out
+      const i = this.s.subs.findIndex((x) => x.clip === payload.clip); if (i < 0) return { ok: false };
+      const [it] = this.s.subs.splice(i, 1);
+      if (type === 'subMove') this.s.subs.splice(payload.dir === 0 ? 0 : Math.max(0, Math.min(this.s.subs.length, i + (payload.dir < 0 ? -1 : 1))), 0, it);
+      this.changed(); return { ok: true };
+    }
     if (type === 'submit') {
       let name = clean(String(payload.name || '').slice(0, 20)).replace(/[^A-Za-z0-9_ *]/g, '').trim() || 'Viewer';
       if (name.includes('****')) name = 'Viewer ' + (this.s.nextId % 1000); // a vulgar name is not shown at all
       const title = clean(String(payload.title || '').slice(0, 40)) || 'Untitled';
       if (this.s.subs.length >= 64 || !payload.clip) return { ok: false };
-      this.s.subs.push({ name, title, clip: String(payload.clip).slice(0, 40), seconds: Number(payload.seconds) || 0, char: cleanChar(payload.char) });
+      const sub = { name, title, clip: String(payload.clip).slice(0, 40), seconds: Number(payload.seconds) || 0, char: cleanChar(payload.char), prio: !!payload.prio };
+      if (sub.prio) { let at = 0; while (at < this.s.subs.length && this.s.subs[at].prio) at++; this.s.subs.splice(at, 0, sub); } // priority seats go ahead of the regular line
+      else this.s.subs.push(sub);
       const free = this.s.seats.find((x) => x.empty); if (free) free.hireAt = Math.min(free.hireAt, Date.now() + 800);
       this.changed();
       return { ok: true };
@@ -546,7 +554,7 @@ export class Studio {
     const now = Date.now();
     return {
       now, stages: STAGES, stats: this.s.stats, events: this.s.events, vault: this.s.vault,
-      fan: this.s.fan, subs: this.s.subs.length, subsList: this.s.subs.map((x) => ({ name: x.name, title: x.title })), board: this.s.board,
+      fan: this.s.fan, subs: this.s.subs.length, subsList: this.s.subs.map((x) => ({ name: x.name, title: x.title, clip: x.clip, prio: !!x.prio })), board: this.s.board,
       goal: { no: this.s.goal.no, target: this.s.goal.target, got: this.s.stats.shipped - this.s.goal.base }, scene: this.s.scene || null, rival: RIVAL,
       money: this.s.money, upgrades: this.s.upgrades, director: this.s.director, news: this.s.news || null, queue: this.s.queue, shop: SHOP,
       ai: !!this.brain,
