@@ -222,6 +222,9 @@ export function scheduleLoop(c, bus, beat, t0, layers = 4, parts = null) {
 }
 
 // Live looping player.
+// Audio files the boss imported (viewer beats), decoded and kept in memory for this session.
+export const clips = new Map();
+export async function loadClip(id, file) { const buf = await audio().decodeAudioData(await file.arrayBuffer()); clips.set(id, buf); return buf; }
 export class Player {
   constructor() { this.bus = null; this.timer = null; this.beat = null; this.layers = 4; }
   play(beat, { layers = 4, volume = 1, muffle = false } = {}) {
@@ -231,6 +234,12 @@ export class Player {
     this.bus.out.gain.value = volume;
     this.bus.tone.frequency.value = muffle ? 1800 : 20000;
     this.beat = beat; this.layers = layers; this.key = beat.id + ':' + layers;
+    if (beat.clip) { // an imported audio file: just loop it
+      const buf = clips.get(beat.clip);
+      this.loopLen = buf ? buf.duration : 4; this.next = this.startedAt = c.currentTime + 0.08;
+      if (buf) { this.src = c.createBufferSource(); this.src.buffer = buf; this.src.loop = true; const gn = c.createGain(); gn.gain.value = 0.8; this.src.connect(gn).connect(this.bus.input); this.src.start(this.next); }
+      return;
+    }
     this.loopLen = beat.bars * 16 * (60 / beat.bpm / 4);
     this.next = c.currentTime + 0.08;
     this.startedAt = this.next;
@@ -251,6 +260,7 @@ export class Player {
   stop() {
     if (this.timer) clearInterval(this.timer);
     this.timer = null;
+    if (this.src) { const sr = this.src; this.src = null; setTimeout(() => { try { sr.stop(); } catch (e) { /* already stopped */ } }, 200); }
     if (this.bus) {
       const b = this.bus, c = audio();
       b.out.gain.cancelScheduledValues(c.currentTime);
