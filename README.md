@@ -160,6 +160,12 @@ The room lives in the open game tab. Reloading the game closes it, so open a new
 
 On the Tab screen, type a **Seat price** and paste a **Payment link** (a Stripe payment link, PayPal.me, Cash App or similar that belongs to you). Viewers then see the price and a pay button before they can send, and type the name or email they paid with. Each one waits at the door on the Tab screen until you or a mod checks the payment and clicks **Paid, let in** or **Turn away**. The game does not take or verify money itself. Set the price to 0 to make seats free again.
 
+### The queue and the mod page
+
+The Tab screen shows three lists under Viewer beats: who is **at the door** waiting on payment, who is **in line for a desk** (in order), and the **verdicts** so far.
+
+To let a mod run the door, click **Copy mod link** on the Tab screen and send it to them privately. Their page shows the same lists live and has the Paid, let in and Turn away buttons, so they can check PayPal while the stream goes on. Anyone with that link can let people in, and it stops working when the room closes.
+
 ## Office toys
 
 The intercom on your desk calls any producer into your office to stand in front of the desk. Yell at them, hit them, then look at them and press R to send them back to work. The hoop by the door is for shooting around: press E at the rack to pick up a ball, aim the crosshair at the rim or the red square, and click to shoot.

@@ -490,7 +490,7 @@ export class Studio {
     const now = Date.now();
     return {
       now, stages: STAGES, stats: this.s.stats, events: this.s.events, vault: this.s.vault,
-      subs: this.s.subs.length, board: this.s.board,
+      subs: this.s.subs.length, subsList: this.s.subs.map((x) => ({ name: x.name, title: x.title })), board: this.s.board,
       goal: { no: this.s.goal.no, target: this.s.goal.target, got: this.s.stats.shipped - this.s.goal.base }, scene: this.s.scene || null, rival: RIVAL,
       money: this.s.money, upgrades: this.s.upgrades, director: this.s.director, news: this.s.news || null, queue: this.s.queue, shop: SHOP,
       ai: !!this.brain,

@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Door | Bighead Studio</title>
+<style>
+  :root { --ink: #0d0708; --line: #3d2227; --hot: #e3131f; --dim: #a8979a; --mint: #6ff0b4; }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; background: radial-gradient(circle at 50% 0, #2a0a0e, #050304 70%); color: #f1ebec; font-family: ui-sans-serif, system-ui, "Segoe UI", Helvetica, Arial, sans-serif; display: grid; place-items: center; padding: 20px; }
+  .card { width: min(720px, 100%); background: var(--ink); border: 1px solid var(--line); border-top: 4px solid var(--hot); padding: 28px; }
+  img { width: 190px; display: block; margin: 0 auto 6px; filter: drop-shadow(0 0 16px rgba(227,19,31,.45)); }
+  h1 { font-size: 22px; margin: 6px 0 4px; text-align: center; }
+  p { color: var(--dim); font-size: 14px; line-height: 1.5; margin: 0 0 16px; text-align: center; }
+  label { display: block; font-size: 12px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--dim); margin: 14px 0 6px; }
+  input[type=text] { width: 100%; padding: 12px; font-size: 16px; background: #0a0506; color: #fff; border: 1px solid var(--line); }
+  input[type=file] { width: 100%; padding: 10px; font-size: 14px; background: #0a0506; color: var(--dim); border: 1px dashed var(--line); }
+  button { width: 100%; margin-top: 20px; padding: 14px; font-size: 16px; font-weight: 800; letter-spacing: .08em; background: var(--hot); color: #fff; border: 0; cursor: pointer; }
+  button:disabled { opacity: .45; cursor: default; }
+  #status { margin-top: 18px; padding: 14px; font-size: 15px; font-weight: 600; text-align: center; border: 1px solid var(--line); display: none; }
+  #status.show { display: block; } #status.good { border-color: var(--mint); color: var(--mint); } #status.bad { border-color: var(--hot); color: #ff6a72; }
+  #bar { height: 6px; background: #1d0e11; margin-top: 10px; display: none; } #bar i { display: block; height: 100%; width: 0; background: var(--hot); }
+  #pay { display: none; margin-top: 18px; padding: 14px; border: 1px solid var(--hot); } #pay.show { display: block; }
+  #pay b { display: block; font-size: 20px; margin-bottom: 4px; } #pay span { font-size: 13px; color: var(--dim); }
+  #pay a { display: block; margin-top: 12px; padding: 12px; text-align: center; font-weight: 800; letter-spacing: .08em; color: #fff; background: #1d0e11; border: 1px solid var(--hot); text-decoration: none; }
+  small { display: block; margin-top: 14px; color: #6f6163; font-size: 12px; text-align: center; }
+  h2 { font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--dim); margin: 22px 0 4px; }
+  .row { display: flex; gap: 10px; align-items: center; padding: 9px 0; border-top: 1px solid var(--line); font-size: 14px; }
+  .row b { min-width: 120px; } .row span { flex: 1; color: var(--dim); } .row em { font-style: normal; color: #fff; }
+  .row button { width: auto; margin: 0; padding: 8px 12px; font-size: 12px; } .row button.no { background: #1d0e11; border: 1px solid var(--line); }
+  .row i { font-style: normal; font-weight: 800; color: var(--hot); } .row i.ok { color: var(--mint); }
+  .none { color: #6f6163; font-size: 13px; padding: 8px 0; }
+</style>
+</head>
+<body>
+<div class="card">
+  <img src="brand/logo.png" alt="Bighead Music Group">
+  <h1>The door</h1>
+  <p id="sub">Check each payment, then let them in or turn them away.</p>
+  <div id="status"></div>
+  <h2 id="h-door">At the door</h2><div id="door"></div>
+  <h2 id="h-queue">In line for a desk</h2><div id="queue"></div>
+  <h2>At a desk now</h2><div id="seated"></div>
+  <h2>Verdicts</h2><div id="board"></div>
+  <small>Keep this page open. It updates by itself. Do not share this link.</small>
+</div>
+<script src="vendor/peerjs.min.js"></script>
+<script>
+const $ = (id) => document.getElementById(id);
+const q = new URLSearchParams(location.search), roomCode = (q.get('room') || '').toUpperCase().replace(/[^A-Z0-9]/g, ''), key = q.get('key') || '';
+const say = (text, kind = '') => { const s = $('status'); s.textContent = text; s.className = text ? 'show ' + kind : ''; };
+const el = (tag, text, cls) => Object.assign(document.createElement(tag), { textContent: text, className: cls || '' });
+const fill = (id, rows, empty) => { const box = $(id); box.innerHTML = ''; if (!rows.length) box.append(el('div', empty, 'none')); rows.forEach((r) => box.append(r)); };
+let conn = null, tries = 0;
+function draw(d) {
+  $('sub').textContent = d.price > 0 ? 'Seats cost $' + d.price + '. Check each payment, then let them in or turn them away.' : 'Seats are free right now, so nobody waits at the door.';
+  $('h-door').textContent = 'At the door (' + d.door.length + ')'; $('h-queue').textContent = 'In line for a desk (' + d.queue.length + ')';
+  fill('door', d.door.map((e) => { const row = el('div', '', 'row'); const info = el('span', e.title + ' · ' + Math.floor(e.seconds / 60) + ':' + String(e.seconds % 60).padStart(2, '0') + ' · paid as '); info.append(el('em', e.paidAs || 'not given'));
+    const yes = el('button', 'PAID, LET IN'), no = el('button', 'TURN AWAY', 'no');
+    yes.onclick = () => { yes.disabled = no.disabled = true; conn.send({ type: 'let', id: e.id }); }; no.onclick = () => { yes.disabled = no.disabled = true; conn.send({ type: 'deny', id: e.id }); };
+    row.append(el('b', e.name), info, yes, no); return row; }), 'Nobody is waiting');
+  fill('queue', d.queue.map((e, i) => { const row = el('div', '', 'row'); row.append(el('b', (i + 1) + '. ' + e.name), el('span', e.title)); return row; }), 'The line is empty');
+  fill('seated', d.seated.map((e) => { const row = el('div', '', 'row'); row.append(el('b', e.name), el('span', e.title)); return row; }), 'No viewers at desks');
+  fill('board', d.board.map((e) => { const row = el('div', '', 'row'); row.append(el('b', e.name), el('span', e.title), el('i', e.result.toUpperCase(), e.result === 'signed' ? 'ok' : '')); return row; }), 'No verdicts yet');
+}
+function connect() {
+  if (!roomCode || !key) return say('This mod link is missing its room or key. Ask the streamer for a new one', 'bad');
+  say('Connecting to the studio');
+  const peer = new Peer(); let ok = false;
+  const retry = (text) => { say(text, 'bad'); try { peer.destroy(); } catch (e) { /* gone */ } if (tries++ < 40) setTimeout(connect, 5000); };
+  peer.on('error', (e) => retry(e.type === 'peer-unavailable' ? 'The room is not open. Trying again in a moment' : 'Connection problem. Trying again'));
+  peer.on('open', () => {
+    conn = peer.connect('bhstudio-' + roomCode, { reliable: true, metadata: { mod: key } });
+    conn.on('data', (d) => { if (d && d.type === 'mod') { ok = true; tries = 0; say(''); draw(d); } else if (d && d.type === 'error') { tries = 99; say(d.text, 'bad'); } });
+    conn.on('close', () => { if (ok) retry('Lost the studio. Trying to reconnect'); });
+  });
+}
+draw({ price: 0, door: [], queue: [], seated: [], board: [] });
+connect();
+</script>
+</body>
+</html>
