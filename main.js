@@ -3,6 +3,7 @@ import {
   H, buildWorld, buildVault, buildDesk, buildRack, makeActor, setFace, makeWeapon, makeHand, curlHand, WEAPONS,
 } from './world.js';
 import { clean } from './shared/clean.js';
+import * as acct from './account.js';
 import { clips, loadClip, Player, exportWav, exportSong, exportTape, audioStream, download, sfx, audio } from './audio.js';
 import { connectTwitch } from './twitch.js';
 import { Studio } from './shared/studio.js';
@@ -539,12 +540,20 @@ async function importBeats(files) {
 // on the public site the links follow whatever address the game is on, so a custom domain needs no code change
 const JOIN_URL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? 'https://killbighead.com/join.html' : new URL('join.html', location.href).href.split('?')[0];
 let room = null;
-function openRoom() {
-  if (room) return;
+const isOwner = () => !acct.API || !!(acct.current() && acct.current().admin);
+let opening = false;
+async function openRoom() {
+  if (room || opening) return;
   if (!window.Peer) { toast('Live rooms need an internet connection', true); return; }
-  const code = [...Array(5)].map(() => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[Math.floor(Math.random() * 32)]).join('');
+  if (!isOwner()) { toast('Sign in as the studio owner to open a live session', true); return; }
+  let code = [...Array(5)].map(() => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[Math.floor(Math.random() * 32)]).join(''), key = '';
+  if (acct.API) { // the accounts server hands out the room, and gives back the same one after a reload
+    opening = true; const d = doorCfg(), r = await acct.call('POST', '/api/rooms', { price: d.price, payLink: d.link }); opening = false;
+    if (r.error) { toast(r.error, true); return; }
+    code = r.room.code; key = r.room.modKey;
+  }
   const peer = new window.Peer('bhstudio-' + code);
-  room = { code, peer, conns: new Map(), seated: new Set(), told: new Set(), live: false, people: 0, door: [], mods: new Set(), byPid: new Map(), modKey: [...Array(12)].map(() => 'abcdefghijkmnpqrstuvwxyz23456789'[Math.floor(Math.random() * 31)]).join(''), sent: '' };
+  room = { code, peer, conns: new Map(), seated: new Set(), told: new Set(), live: false, people: 0, door: [], mods: new Set(), byPid: new Map(), modKey: key || [...Array(12)].map(() => 'abcdefghijkmnpqrstuvwxyz23456789'[Math.floor(Math.random() * 31)]).join(''), sent: '' };
   peer.on('open', () => { room.live = true; toast('Live room ' + code + ' is open'); sfx('hired'); renderRoom(); });
   peer.on('error', (e) => { if (!room.live) { toast('Could not open a live room. Try again', true); room = null; renderRoom(); } });
   peer.on('disconnected', () => { try { peer.reconnect(); } catch (e) { /* closed */ } });
@@ -569,13 +578,20 @@ function openRoom() {
           const vid = /^[A-Za-z0-9_-]{11}$/.test(String(m.yt || '')) ? String(m.yt) : '';
           const id = vid ? 'yt:' + vid + ':' + Math.floor(Math.random() * 1e6).toString(36) : clipId; // a YouTube link carries no file
           const buf = vid ? { duration: 0 } : await loadClip(id, new Blob(parts, { type: m.mime || 'audio/mpeg' }));
+          let known = null;
+          if (acct.API) { // every seat belongs to a signed in account; the server says who they are and where they stand
+            const r = await acct.call('GET', '/api/rooms/' + room.code + '/entries');
+            known = (r.entries || []).find((x) => x.id === Number(m.entry));
+            if (!known) { conn.send({ type: 'error', text: 'Sign in to take a desk' }); parts = []; return; }
+            m.name = known.name; if (!m.paidAs) m.paidAs = known.paidAs; conn.eid = known.id;
+          }
           const pid = pidOf(conn);
           if (pid != null) { // already at a desk: this is their next beat, no door, no line
             await act('resubmit', pid, { title: String(m.title || 'Untitled'), clip: id, seconds: Math.round(buf.duration) });
             room.conns.set(id, conn); toast(clean(String(m.name || 'A viewer').slice(0, 20)) + ' sent another beat'); sfx('ready'); parts = []; return;
           }
           const entry = { id, conn, name: clean(String(m.name || 'Viewer').slice(0, 20)), title: clean(String(m.title || 'Untitled').slice(0, 40)), paidAs: clean(String(m.paidAs || '').slice(0, 40)), seconds: Math.round(buf.duration) };
-          if (doorCfg().price > 0) { // paid seats: they wait at the door until someone checks the payment
+          if (known ? known.status === 'door' : doorCfg().price > 0) { // paid seats: they wait at the door until someone checks the payment
             if (room.door.length >= 60) throw new Error('full');
             room.door.push(entry); conn.send({ type: 'door' });
             toast(entry.name + ' is at the door. Press Tab to check their payment'); sfx('ready'); renderRoom();
@@ -598,15 +614,18 @@ function openRoom() {
 function doorCfg() { const price = Math.max(0, Math.min(500, Number(localStorage.getItem('bhs_price')) || 0)), link = localStorage.getItem('bhs_paylink') || ''; return { price, link: /^https:\/\//.test(link) ? link : '' }; }
 async function letIn(en) {
   await act('submit', 0, { name: en.name, title: en.title, clip: en.id, seconds: en.seconds });
-  room.conns.set(en.id, en.conn);
+  room.conns.set(en.id, en.conn); mark(en.conn, 'queued');
   try { en.conn.send({ type: 'queued', ahead: state.subs || 1 }); } catch (e) { /* left */ }
 }
 $('door-price').value = localStorage.getItem('bhs_price') || '';
 $('door-link').value = localStorage.getItem('bhs_paylink') || '';
-$('door-price').addEventListener('change', (e) => { localStorage.setItem('bhs_price', String(Math.max(0, Math.min(500, Number(e.target.value) || 0)))); toast(doorCfg().price ? 'Seats now cost $' + doorCfg().price : 'Seats are free'); });
-$('door-link').addEventListener('change', (e) => { const v = e.target.value.trim(); if (v && !/^https:\/\//.test(v)) return toast('The payment link must start with https://', true); localStorage.setItem('bhs_paylink', v); toast(v ? 'Payment link saved' : 'Payment link cleared'); });
+$('door-price').addEventListener('change', (e) => { localStorage.setItem('bhs_price', String(Math.max(0, Math.min(500, Number(e.target.value) || 0)))); toast(doorCfg().price ? 'Seats now cost $' + doorCfg().price : 'Seats are free'); syncDoor(); });
+function syncDoor() { if (acct.API && room) { const d = doorCfg(); acct.call('POST', '/api/rooms', { price: d.price, payLink: d.link }); } }
+$('door-link').addEventListener('change', (e) => { const v = e.target.value.trim(); if (v && !/^https:\/\//.test(v)) return toast('The payment link must start with https://', true); localStorage.setItem('bhs_paylink', v); syncDoor(); toast(v ? 'Payment link saved' : 'Payment link cleared'); });
 async function doorLet(en) { room.door.splice(room.door.indexOf(en), 1); renderRoom(); await letIn(en); renderBoard(); }
-function doorDeny(en) { room.door.splice(room.door.indexOf(en), 1); clips.delete(en.id); try { en.conn.send({ type: 'error', text: 'The studio could not find your payment. Pay first, then send again' }); } catch (e) { /* left */ } renderRoom(); }
+// tell the accounts server where a fan now stands, so their place and their record are kept
+function mark(conn, status) { if (acct.API && room && conn && conn.eid) acct.call('POST', '/api/rooms/' + room.code + '/entries/' + conn.eid, { status }); }
+function doorDeny(en) { room.door.splice(room.door.indexOf(en), 1); clips.delete(en.id); mark(en.conn, 'denied'); try { en.conn.send({ type: 'error', text: 'The studio could not find your payment. Pay first, then send again' }); } catch (e) { /* left */ } renderRoom(); }
 // keep every mod's page in step with the door, the line and the verdicts
 function pushMods() {
   if (!room || !room.mods.size) return;
@@ -629,6 +648,9 @@ function renderRoom() {
   const mp = Object.assign(document.createElement('button'), { className: 'mini', textContent: 'Copy mod link' });
   mp.addEventListener('click', () => { navigator.clipboard.writeText(modUrl).then(() => toast('Mod link copied. Only give it to people you trust')); });
   el.append(' ', mp);
+  const end = Object.assign(document.createElement('button'), { className: 'mini', textContent: 'End session' });
+  end.addEventListener('click', () => { if (end.dataset.sure) endSession(); else { end.dataset.sure = 1; end.textContent = 'Click again to end it for everyone'; setTimeout(() => { delete end.dataset.sure; end.textContent = 'End session'; }, 4000); } });
+  el.append(' ', end);
   if (room.door.length) el.append(Object.assign(document.createElement('div'), { className: 'sub-h', textContent: 'At the door, waiting on payment (' + room.door.length + ')' }));
   for (const en of room.door) {
     const row = document.createElement('div'); row.className = 'row door';
@@ -660,16 +682,40 @@ function roomUpdates() {
   if (!room) return;
   for (const p of state.seats) if (p.sub && p.beat && room.conns.has(p.beat.clip)) room.byPid.set(p.id, room.conns.get(p.beat.clip));
   pushMods();
-  for (const p of state.seats) if (p.sub && p.beat && room.conns.has(p.beat.clip) && !room.seated.has(p.beat.clip)) { room.seated.add(p.beat.clip); try { room.conns.get(p.beat.clip).send({ type: 'seated' }); } catch (e) { /* left */ } }
-  for (const r of state.board) if (r.clip && room.conns.has(r.clip) && !room.told.has(r.clip)) { room.told.add(r.clip); try { room.conns.get(r.clip).send({ type: 'result', result: r.result }); } catch (e) { /* left */ } }
+  for (const p of state.seats) if (p.sub && p.beat && room.conns.has(p.beat.clip) && !room.seated.has(p.beat.clip)) { room.seated.add(p.beat.clip); mark(room.conns.get(p.beat.clip), 'seated'); try { room.conns.get(p.beat.clip).send({ type: 'seated' }); } catch (e) { /* left */ } }
+  for (const r of state.board) if (r.clip && room.conns.has(r.clip) && !room.told.has(r.clip + r.result + r.at)) { room.told.add(r.clip + r.result + r.at); if (['signed', 'sent home', 'fired'].includes(r.result)) mark(room.conns.get(r.clip), r.result); try { room.conns.get(r.clip).send({ type: 'result', result: r.result }); } catch (e) { /* left */ } }
 }
-$('room-open').addEventListener('click', openRoom);
+$('room-open').addEventListener('click', () => openRoom());
+async function endSession() {
+  if (!room) return;
+  if (acct.API) await acct.call('POST', '/api/rooms/' + room.code + '/close');
+  for (const c of [...room.conns.values(), ...room.door.map((e) => e.conn)]) try { c.send({ type: 'error', text: 'The session has ended. Thanks for pulling up' }); } catch (e) { /* left */ }
+  const pr = room.peer; room = null; setTimeout(() => { try { pr.destroy(); } catch (e) { /* closed */ } }, 400);
+  toast('Session ended'); renderRoom();
+}
+// ---------- the owner's account, on the Tab screen ----------
+function renderAcct() {
+  const el = $('acct'); if (!acct.API) { el.style.display = 'none'; return; }
+  const u = acct.current(); el.innerHTML = '';
+  if (u) {
+    el.append(Object.assign(document.createElement('b'), { textContent: u.name }), Object.assign(document.createElement('span'), { textContent: u.admin ? 'Studio owner. You can run live sessions.' : 'Signed in, but this account is not the studio owner.' }),
+      Object.assign(document.createElement('button'), { className: 'mini', textContent: 'Sign out', onclick: async () => { await acct.logout(); renderAcct(); } }));
+    return;
+  }
+  const em = Object.assign(document.createElement('input'), { type: 'text', placeholder: 'Owner email', autocomplete: 'email', id: 'acct-email' }), pw = Object.assign(document.createElement('input'), { type: 'password', placeholder: 'Password', autocomplete: 'current-password', id: 'acct-pass' });
+  const go = async () => { const r = await acct.login(em.value.trim(), pw.value); if (r.error) return toast(r.error, true); toast(r.user.admin ? 'Signed in as the studio owner' : 'Signed in'); renderAcct(); };
+  for (const i of [em, pw]) i.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') go(); });
+  el.append(Object.assign(document.createElement('span'), { textContent: 'Live sessions are run by the studio owner.' }), em, pw, Object.assign(document.createElement('button'), { className: 'mini', textContent: 'Sign in', onclick: go }));
+}
+// after a reload the owner's open session comes straight back, and fans reconnect on their own
+(async () => { await acct.me(); renderAcct(); for (let i = 0; i < 40 && !state; i++) await new Promise((r) => setTimeout(r, 250)); if (state && (state.subs || state.seats.some((p) => p.sub))) await act('flush', 0); if (acct.API && state && state.fan && isOwner()) openRoom(); })();
 $('subs-import').addEventListener('click', () => $('subs-file').click());
 $('subs-file').addEventListener('change', (e) => { importBeats([...e.target.files]); e.target.value = ''; });
 async function setFan(fan) {
   if (!!state.fan === fan) return;
+  if (fan && !isOwner()) { toast('Sign in as the studio owner to run a live session', true); if (mode !== 'board') { setMode('board'); renderBoard(); } renderAcct(); return; }
   await act('mode', 0, { fan });
-  if (fan) { openRoom(); toast('Fan mode. Share the join link on the Tab screen'); } else toast('AI producers are back');
+  if (fan) { await openRoom(); toast('Fan mode. Share the join link on the Tab screen'); } else toast('AI producers are back');
   sfx('hired'); if (mode === 'board') renderBoard();
 }
 $('mode-ai').addEventListener('click', () => setFan(false));
