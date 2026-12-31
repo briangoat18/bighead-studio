@@ -20,7 +20,7 @@ const LABEL = (localStorage.getItem('beatoffice_label') || 'BIGHEAD MUSIC GROUP'
 if (LABEL === 'BIGHEAD MUSIC GROUP') document.body.classList.add('bmg');
 $('label-name').textContent = LABEL;
 $('start-title').textContent = LABEL;
-document.title = LABEL + ' | Beat Office';
+document.title = LABEL + ' | Bighead Studio';
 
 // ---------- studio connection (server, or in browser if there is no server) ----------
 let local = null;
