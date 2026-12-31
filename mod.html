@@ -74,7 +74,7 @@ let conn = null, tries = 0;
 function draw(d) {
   $('sub').textContent = d.price > 0 ? 'Seats cost $' + d.price + '. Check each payment, then let them in or turn them away.' : 'Seats are free right now, so nobody waits at the door.';
   $('h-door').textContent = 'At the door (' + d.door.length + ')'; $('h-queue').textContent = 'In line for a desk (' + d.queue.length + ')';
-  fill('door', d.door.map((e) => { const row = el('div', '', 'row'); const info = el('span', e.title + ' · ' + Math.floor(e.seconds / 60) + ':' + String(e.seconds % 60).padStart(2, '0') + ' · paid as '); info.append(el('em', e.paidAs || 'not given'));
+  fill('door', d.door.map((e) => { const row = el('div', '', 'row'); const info = el('span', e.title + ' · ' + (e.seconds ? Math.floor(e.seconds / 60) + ':' + String(e.seconds % 60).padStart(2, '0') : 'YouTube video') + ' · paid as '); info.append(el('em', e.paidAs || 'not given'));
     const yes = el('button', 'PAID, LET IN'), no = el('button', 'TURN AWAY', 'no');
     yes.onclick = () => { yes.disabled = no.disabled = true; conn.send({ type: 'let', id: e.id }); }; no.onclick = () => { yes.disabled = no.disabled = true; conn.send({ type: 'deny', id: e.id }); };
     row.append(el('b', e.name), info, yes, no); return row; }), 'Nobody is waiting');

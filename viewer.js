@@ -130,6 +130,7 @@ export function start(ui) {
     },
   };
 
+  const baseFov = camera.fov;
   let last = performance.now();
   function frame(now) {
     const dt = Math.min(0.05, (now - last) / 1000); last = now;
@@ -169,6 +170,8 @@ export function start(ui) {
         if (ended) { ended.t += dt; const q = sstep(0, 1.6, ended.t); camera.rotation.z += q * 1.35; camera.position.y -= q * 0.85; camera.rotation.x += q * 0.3; }
       }
     }
+    const fov = camera.aspect < 0.8 ? 98 : camera.aspect < 1.2 ? 84 : baseFov; // a phone held upright needs a wider view to see the room
+    if (camera.fov !== fov) { camera.fov = fov; camera.updateProjectionMatrix(); }
     render();
     requestAnimationFrame(frame);
   }

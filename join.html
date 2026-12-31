@@ -61,6 +61,8 @@
   #v-end { display: none; position: absolute; inset: 0; background: rgba(5,3,4,.92); place-items: center; text-align: center; padding: 24px; } #v-end.show { display: grid; }
   #v-end h2 { font: 900 44px Impact, "Arial Black", sans-serif; letter-spacing: .04em; color: var(--hot); margin: 0 0 8px; } #v-end button { max-width: 320px; }
   #v-tip { position: absolute; right: 10px; top: 60px; font-size: 12px; color: #d9cfd0; background: rgba(13,7,8,.7); padding: 5px 8px; pointer-events: none; }
+  input[type=url] { width: 100%; padding: 12px; font-size: 16px; background: #0a0506; color: #fff; border: 1px solid var(--line); }
+  #v-next input[type=url] { margin-top: 8px; }
 </style>
 <script type="importmap">{"imports":{"three":"./vendor/three.module.js"}}</script>
 </head>
@@ -73,6 +75,7 @@
   <div id="v-next"><b>SIGNED.</b> You keep the desk. Send your next beat.
     <input id="n-title" type="text" maxlength="40" autocomplete="off" placeholder="Beat title">
     <input id="n-file" type="file" accept="audio/*,.mp3,.wav,.m4a,.ogg,.flac">
+    <input id="n-yt" type="url" inputmode="url" autocomplete="off" placeholder="Or a YouTube link">
     <button id="n-send">SEND THE NEXT ONE</button>
   </div>
   <div id="v-mine"></div>
@@ -94,6 +97,8 @@
   <input id="title" type="text" maxlength="40" autocomplete="off" placeholder="Name of the beat">
   <label for="file">Your beat (MP3 or WAV, up to 20 MB)</label>
   <input id="file" type="file" accept="audio/*,.mp3,.wav,.m4a,.ogg,.flac">
+  <label for="yt">Or a YouTube link to your music video</label>
+  <input id="yt" type="url" inputmode="url" autocomplete="off" placeholder="https://youtu.be/...">
   <div id="pay">
     <b id="pay-price"></b>
     <span>Pay first, then send your beat. The studio checks every payment before you get a desk.</span>
@@ -114,7 +119,9 @@ if (q.get('room')) $('room').value = q.get('room').toUpperCase();
 $('name').value = localStorage.getItem('bhs_name') || '';
 const say = (text, kind = '') => { const s = $('status'); s.textContent = text; s.className = 'show ' + kind; };
 let busy = false, view = null, liveConn = null, pending = [], myTitle = '';
+function ytId(u) { const m = String(u || '').trim().match(/(?:youtu\.be\/|youtube(?:-nocookie)?\.com\/(?:watch\?(?:.*&)?v=|shorts\/|embed\/|live\/))([A-Za-z0-9_-]{11})(?![A-Za-z0-9_-])/); return m ? m[1] : ''; }
 async function sendFile(conn, meta, file, onProgress) {
+  if (meta.yt) { conn.send({ type: 'beat', ...meta }); conn.send({ type: 'end' }); if (onProgress) onProgress(1); return; }
   conn.send({ type: 'beat', ...meta, mime: file.type, size: file.size });
   const data = new Uint8Array(await file.arrayBuffer()), step = 48000;
   for (let i = 0; i < data.length; i += step) {
@@ -152,18 +159,20 @@ $('v-text').addEventListener('keydown', (e) => { if (e.key === 'Enter') speak($(
 $('v-chips').addEventListener('click', (e) => { if (e.target.tagName === 'BUTTON') speak(e.target.textContent); });
 $('e-again').addEventListener('click', () => location.reload());
 $('n-send').addEventListener('click', async () => {
-  const f = $('n-file').files[0]; if (!f || !liveConn) return; if (f.size > 20e6) { hud.top('That file is over 20 MB'); return; }
+  const yt = ytId($('n-yt').value); if ($('n-yt').value.trim() && !yt) { hud.top('That does not look like a YouTube link'); return; }
+  const f = yt ? { name: 'YouTube video', size: 0, type: '' } : $('n-file').files[0]; if (!f || !liveConn) return; if (f.size > 20e6) { hud.top('That file is over 20 MB'); return; }
   const t = $('n-title').value.trim() || f.name.replace(/\.[^.]+$/, '');
   $('n-send').disabled = true; hud.top('Sending your next beat');
-  await sendFile(liveConn, { name: $('name').value.trim(), title: t }, f, (q) => { $('n-send').textContent = 'SENDING ' + Math.round(q * 100) + '%'; });
-  $('n-send').disabled = false; $('n-send').textContent = 'SEND THE NEXT ONE'; $('n-file').value = ''; $('n-title').value = ''; hud.next(false); if (view) view.title(t);
+  await sendFile(liveConn, { name: $('name').value.trim(), title: t, yt }, f, (q) => { $('n-send').textContent = 'SENDING ' + Math.round(q * 100) + '%'; });
+  $('n-send').disabled = false; $('n-send').textContent = 'SEND THE NEXT ONE'; $('n-file').value = ''; $('n-yt').value = ''; $('n-title').value = ''; hud.next(false); if (view) view.title(t);
 });
 $('send').addEventListener('click', () => {
   if (busy) return;
-  const room = $('room').value.trim().toUpperCase().replace(/[^A-Z0-9]/g, ''), name = $('name').value.trim(), title = $('title').value.trim(), file = $('file').files[0];
+  const room = $('room').value.trim().toUpperCase().replace(/[^A-Z0-9]/g, ''), name = $('name').value.trim(), title = $('title').value.trim(), yt = ytId($('yt').value), file = yt ? { name: 'YouTube video', size: 0, type: '' } : $('file').files[0];
   if (!room) return say('Type the room code from the stream', 'bad');
   if (!name) return say('Pick a producer name', 'bad');
-  if (!file) return say('Choose your beat file', 'bad');
+  if ($('yt').value.trim() && !yt) return say('That does not look like a YouTube link', 'bad');
+  if (!file) return say('Choose your beat file, or paste a YouTube link', 'bad');
   if (file.size > 20e6) return say('That file is over 20 MB. Bounce an MP3 instead', 'bad');
   localStorage.setItem('bhs_name', name);
   myTitle = title || file.name.replace(/\.[^.]+$/, '');
@@ -174,7 +183,7 @@ $('send').addEventListener('click', () => {
   peer.on('error', (e) => { clearTimeout(timer); fail(e.type === 'peer-unavailable' ? 'No room with that code is open right now' : 'Connection problem. Try again'); });
   peer.on('open', () => {
     const conn = peer.connect('bhstudio-' + room, { reliable: true });
-    const upload = async () => { say('Sending your beat'); $('bar').style.display = 'block'; await sendFile(conn, { paidAs: $('paidas').value.trim(), name, title: title || file.name.replace(/\.[^.]+$/, '') }, file, (f) => { $('bar').firstChild.style.width = Math.round(f * 100) + '%'; }); say('Sent. Waiting for the studio to load it'); };
+    const upload = async () => { say('Sending your beat'); $('bar').style.display = 'block'; await sendFile(conn, { paidAs: $('paidas').value.trim(), name, yt, title: title || file.name.replace(/\.[^.]+$/, '') }, file, (f) => { $('bar').firstChild.style.width = Math.round(f * 100) + '%'; }); say('Sent. Waiting for the studio to load it'); };
     conn.on('open', () => clearTimeout(timer));
     conn.on('data', (d) => {
       if (!d || !d.type) return;

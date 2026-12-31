@@ -270,6 +270,7 @@ function collide() {
 const show = (id, on) => $(id).classList.toggle('show', on);
 function setMode(m) {
   mode = m;
+  if (m !== 'viewer') { if (m === 'talk') ytCmd('pauseVideo'); else ytSync(null); }
   show('start', m === 'start'); show('viewer', m === 'viewer'); show('talk', m === 'talk'); show('board', m === 'board'); show('arcade', m === 'arcade'); show('shop', m === 'shop'); show('call', m === 'call'); show('card', m === 'card'); show('cine', m === 'scene');
   $('crosshair').style.display = m === 'play' ? 'block' : 'none';
   if (m === 'play') { const p = canvas.requestPointerLock && canvas.requestPointerLock(); if (p && p.catch) p.catch(() => {}); }
@@ -382,21 +383,46 @@ function openViewer(i) {
 }
 // ---------- the deck: play, pause, skip and scrub the beat on the sheet ----------
 let viewAt = 0, viewVol = 1, seekDrag = false;
+// A fan can send a YouTube link in place of a file. The video plays in YouTube's own embedded player,
+// and the deck drives it with the player's message commands, so no outside script is loaded.
+const ytOf = (b) => b && typeof b.clip === 'string' && b.clip.startsWith('yt:') ? b.clip.split(':')[1] : '';
+const yt = { id: '', key: '', time: 0, dur: 0, state: -1, err: 0 };
+const ytFrame = $('yt');
+function ytCmd(func, args = []) { if (yt.id && ytFrame.contentWindow) ytFrame.contentWindow.postMessage(JSON.stringify({ event: 'command', func, args }), 'https://www.youtube-nocookie.com'); }
+function ytSync(b) {
+  const id = ytOf(b), key = id ? b.id : '';
+  if (key === yt.key) return;
+  yt.id = id; yt.key = key; yt.time = 0; yt.dur = 0; yt.state = -1; yt.err = 0;
+  $('rollbox').classList.toggle('video', !!id);
+  ytFrame.src = id ? 'https://www.youtube-nocookie.com/embed/' + id + '?enablejsapi=1&controls=0&rel=0&playsinline=1&fs=0&iv_load_policy=3&origin=' + encodeURIComponent(location.origin) : 'about:blank';
+}
+ytFrame.addEventListener('load', () => { if (yt.id) { ytFrame.contentWindow.postMessage(JSON.stringify({ event: 'listening', id: 1, channel: 'widget' }), 'https://www.youtube-nocookie.com'); ytCmd('setVolume', [Math.round(viewVol * 100)]); } });
+addEventListener('message', (e) => {
+  if (e.origin !== 'https://www.youtube-nocookie.com' || e.source !== ytFrame.contentWindow) return;
+  let d; try { d = typeof e.data === 'string' ? JSON.parse(e.data) : e.data; } catch (x) { return; }
+  if (!d) return;
+  if (d.event === 'onError' || (d.info && typeof d.info === 'number' && d.event === 'onError')) { yt.err = 1; toast('YouTube will not let that video play here. Ask them for a file', true); return; }
+  const i = d.info; if (!i || typeof i !== 'object') return;
+  if (typeof i.currentTime === 'number') yt.time = i.currentTime;
+  if (typeof i.duration === 'number' && i.duration > 0) yt.dur = i.duration;
+  if (typeof i.playerState === 'number') { const was = yt.state; yt.state = i.playerState; if (was !== yt.state && mode === 'viewer') renderViewer(); }
+});
+const deckOn = () => (yt.id ? yt.state === 1 || yt.state === 3 : viewPlayer.playing);
 const mmss = (s) => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
 function deckBeat() { const p = state && state.seats[viewSeat]; return p && !p.empty ? p : null; }
-function deckLen(b) { if (!b) return 0; if (b.clip) { const buf = clips.get(b.clip); return buf ? buf.duration : b.seconds || 0; } return b.bars * 16 * (60 / b.bpm / 4); }
-function deckPlay() { const p = deckBeat(); if (!p || !p.beat) return; if (viewAt >= deckLen(p.beat) - 0.1) viewAt = 0; viewPlayer.ended = false; viewPlayer.play(p.beat, { layers: p.layers, volume: duck * viewVol, offset: p.beat.clip ? viewAt : 0, loop: !p.beat.clip }); renderViewer(); }
-function deckPause() { const p = deckBeat(); if (viewPlayer.playing) viewAt = p && p.beat && p.beat.clip ? viewPlayer.time() : 0; viewPlayer.stop(); renderViewer(); }
-function deckToggle() { viewPlayer.playing ? deckPause() : deckPlay(); }
-function deckSeek(sec) { const p = deckBeat(); if (!p || !p.beat) return; const on = viewPlayer.playing; viewAt = Math.max(0, Math.min(deckLen(p.beat) - 0.1, sec)); if (on) deckPlay(); }
-function deckNow() { return viewPlayer.playing ? viewPlayer.time() : viewAt; }
+function deckLen(b) { if (!b) return 0; if (ytOf(b)) return yt.dur; if (b.clip) { const buf = clips.get(b.clip); return buf ? buf.duration : b.seconds || 0; } return b.bars * 16 * (60 / b.bpm / 4); }
+function deckPlay() { const p = deckBeat(); if (!p || !p.beat) return; if (ytOf(p.beat)) { deskPlayer.stop(); ytCmd('playVideo'); return; } if (viewAt >= deckLen(p.beat) - 0.1) viewAt = 0; viewPlayer.ended = false; viewPlayer.play(p.beat, { layers: p.layers, volume: duck * viewVol, offset: p.beat.clip ? viewAt : 0, loop: !p.beat.clip }); renderViewer(); }
+function deckPause() { const p = deckBeat(); if (yt.id) { ytCmd('pauseVideo'); return; } if (viewPlayer.playing) viewAt = p && p.beat && p.beat.clip ? viewPlayer.time() : 0; viewPlayer.stop(); renderViewer(); }
+function deckToggle() { deckOn() ? deckPause() : deckPlay(); }
+function deckSeek(sec) { const p = deckBeat(); if (!p || !p.beat) return; if (yt.id) { yt.time = Math.max(0, Math.min((yt.dur || 1e5) - 1, sec)); ytCmd('seekTo', [yt.time, true]); return; } const on = viewPlayer.playing; viewAt = Math.max(0, Math.min(deckLen(p.beat) - 0.1, sec)); if (on) deckPlay(); }
+function deckNow() { return yt.id ? yt.time : viewPlayer.playing ? viewPlayer.time() : viewAt; }
 $('d-play').addEventListener('click', deckToggle);
 $('d-back').addEventListener('click', () => deckSeek(0));
 $('d-rw').addEventListener('click', () => deckSeek(deckNow() - 10));
 $('d-ff').addEventListener('click', () => deckSeek(deckNow() + 10));
 $('d-seek').addEventListener('pointerdown', () => { seekDrag = true; });
 $('d-seek').addEventListener('change', (e) => { seekDrag = false; const p = deckBeat(); if (p && p.beat) deckSeek(e.target.value / 1000 * deckLen(p.beat)); e.target.blur(); });
-$('d-vol').addEventListener('input', (e) => { viewVol = e.target.value / 100; if (viewPlayer.playing) viewPlayer.setVolume(duck * viewVol); });
+$('d-vol').addEventListener('input', (e) => { viewVol = e.target.value / 100; ytCmd('setVolume', [Math.round(viewVol * 100)]); if (viewPlayer.playing) viewPlayer.setVolume(duck * viewVol); });
 $('d-vol').addEventListener('change', (e) => e.target.blur());
 for (const id of ['d-play', 'd-back', 'd-rw', 'd-ff']) $(id).addEventListener('click', (e) => e.currentTarget.blur());
 // a fan's file shows as its waveform: played part lit, the rest dim. Click it to jump there.
@@ -418,14 +444,15 @@ function deckFrame() {
   const now = Math.min(len, deckNow());
   $('d-now').textContent = mmss(now); $('d-len').textContent = mmss(len);
   if (!seekDrag) $('d-seek').value = len ? Math.round(now / len * 1000) : 0;
-  $('d-play').textContent = viewPlayer.playing ? 'PAUSE' : 'PLAY'; $('d-play').classList.toggle('on', viewPlayer.playing);
-  $('v-deck').classList.toggle('loop', !(b && b.clip)); $('d-seek').disabled = !(b && b.clip); $('v-deck').style.visibility = b ? 'visible' : 'hidden';
+  $('d-play').textContent = deckOn() ? 'PAUSE' : 'PLAY'; $('d-play').classList.toggle('on', deckOn());
+  $('v-deck').classList.toggle('loop', !(b && b.clip)); $('d-seek').disabled = !(b && b.clip) || (!!yt.id && !yt.dur); $('v-deck').style.visibility = b ? 'visible' : 'hidden';
 }
 function closeViewer() { viewPlayer.stop(); viewSeat = -1; setMode('play'); }
 function renderViewer() {
   const p = state.seats[viewSeat];
   if (!p || p.empty || p.id !== viewId) { closeViewer(); return; }
   const b = p.beat, ready = p.status === 'reported';
+  ytSync(b);
   $('v-crumb').innerHTML = ''; $('v-crumb').append(p.name, Object.assign(document.createElement('i'), { textContent: '/' }), ready ? 'Beat ready for review' : p.stageName);
   $('v-live').textContent = p.brain === 'claude' ? 'CLAUDE AGENT' : p.sub ? 'VIEWER SUBMISSION' : 'BACKUP GENERATOR';
   $('v-tag').textContent = p.tag;
@@ -435,7 +462,7 @@ function renderViewer() {
   st.textContent = ready ? 'Ready for review' : p.status === 'revising' ? 'Reworking it' : 'Still cooking';
   st.className = ready ? 'ready' : 'cooking';
   $('v-date').textContent = b ? new Date(b.madeAt).toLocaleString([], { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
-  const facts = b && b.clip ? [['Type', 'Audio file'], ['Length', Math.floor((b.seconds || 0) / 60) + ':' + String((b.seconds || 0) % 60).padStart(2, '0')], ['Sent in by', b.by]] : b ? [['Tempo', b.bpm + ' BPM'], ['Key', b.key], ['Length', b.bars + ' bars'], ['Signed', p.shipped], ['Sent back', p.rejected]] : [['Signed', p.shipped], ['Sent back', p.rejected]];
+  const facts = ytOf(b) ? [['Type', 'YouTube video'], ['Sent in by', b.by]] : b && b.clip ? [['Type', 'Audio file'], ['Length', Math.floor((b.seconds || 0) / 60) + ':' + String((b.seconds || 0) % 60).padStart(2, '0')], ['Sent in by', b.by]] : b ? [['Tempo', b.bpm + ' BPM'], ['Key', b.key], ['Length', b.bars + ' bars'], ['Signed', p.shipped], ['Sent back', p.rejected]] : [['Signed', p.shipped], ['Sent back', p.rejected]];
   $('v-facts').innerHTML = ''; for (const [k, v] of facts) { $('v-facts').append(Object.assign(document.createElement('dt'), { textContent: k }), Object.assign(document.createElement('dd'), { textContent: v })); }
   $('v-morale').querySelector('i').style.width = p.morale + '%';
   $('v-morale').querySelector('i').style.background = p.morale < 35 ? 'var(--hot)' : 'var(--mint)';
@@ -443,7 +470,7 @@ function renderViewer() {
   const k = (key, label, cls = '') => `<span class="${cls}"><kbd>${key}</kbd>${label}</span>`;
   $('v-keys').innerHTML = confirmFire
     ? k('Y', 'Yes, fire ' + p.name, 'no') + k('N', 'Never mind')
-    : k('Space', viewPlayer.playing ? 'Pause' : 'Play', b ? '' : 'off') + (b && b.clip ? k('← →', 'Skip 10 seconds') : '') + k('A', 'Approve and sign', ready ? 'go' : 'off') + k('R', 'Send it back', b ? '' : 'off') +
+    : k('Space', deckOn() ? 'Pause' : 'Play', b ? '' : 'off') + (b && b.clip ? k('← →', 'Skip 10 seconds') : '') + k('A', 'Approve and sign', ready ? 'go' : 'off') + k('R', 'Send it back', b ? '' : 'off') +
       k('B', 'Scrap it, new beat') + k('Hold V', 'Talk on the mic') + k('F', 'Type notes') + k('X', 'Fire', 'no') + k('L', 'Play it for the floor', b ? '' : 'off') + k('G', 'Save MIDI', b ? '' : 'off') + k('W', 'Save WAV', b ? '' : 'off') + k('T', 'Save full song', b ? '' : 'off') + k('E', 'Back to the floor');
   const vl = voteLine();
   $('v-chat').textContent = chatState === 'live' ? `Chat votes (type !sign or !fire):  SIGN ${vl.a}   FIRE ${vl.b}` : '';
@@ -531,9 +558,11 @@ function openRoom() {
       if (d && d.type === 'beat') { meta = d; parts = []; got = 0; return; }
       if (d && d.type === 'end' && meta) {
         const m = meta; meta = null;
-        const id = 'clip' + Date.now().toString(36) + Math.floor(Math.random() * 1e4);
+        const clipId = 'clip' + Date.now().toString(36) + Math.floor(Math.random() * 1e4);
         try {
-          const buf = await loadClip(id, new Blob(parts, { type: m.mime || 'audio/mpeg' }));
+          const vid = /^[A-Za-z0-9_-]{11}$/.test(String(m.yt || '')) ? String(m.yt) : '';
+          const id = vid ? 'yt:' + vid + ':' + Math.floor(Math.random() * 1e6).toString(36) : clipId; // a YouTube link carries no file
+          const buf = vid ? { duration: 0 } : await loadClip(id, new Blob(parts, { type: m.mime || 'audio/mpeg' }));
           const pid = pidOf(conn);
           if (pid != null) { // already at a desk: this is their next beat, no door, no line
             await act('resubmit', pid, { title: String(m.title || 'Untitled'), clip: id, seconds: Math.round(buf.duration) });
@@ -546,6 +575,7 @@ function openRoom() {
             toast(entry.name + ' is at the door. Press Tab to check their payment'); sfx('ready'); renderRoom();
           } else { await letIn(entry); toast(entry.name + ' sent in a beat'); sfx('ready'); }
         } catch (e) { conn.send({ type: 'error', text: 'The studio could not read that file. Send an MP3 or WAV' }); }
+        // (the id above is scoped to the try block)
         parts = [];
         return;
       }
@@ -1203,6 +1233,7 @@ addEventListener('keydown', (e) => {
     else if (k === 'a') toast('Not finished yet');
     else if (k === 'r' && b) { sfx('reject'); toast('Sent back', true); closeViewer(); act('reject', p.id); }
     else if (k === 'b') { sfx('reject'); toast(p.name + ' is starting a new beat'); closeViewer(); act('scrap', p.id); }
+    else if (k === 'l' && ytOf(b)) toast('A video plays on this screen only');
     else if (k === 'l' && b) { viewSeat = -1; setMode('play'); viewPlayer.play(b, { layers: 4, volume: 1 }); showcaseUntil = performance.now() + 13000; toast('Playing it for the whole floor'); act('showcase', p.id); }
     else if (k === 't' && b) saveSong(b);
     else if (k === 'f') openTalk(p, 'viewer');
@@ -1597,7 +1628,8 @@ function frame(nowMs) {
 
   if (mode === 'viewer' && state) {
     const p = state.seats[viewSeat];
-    if (p && !p.empty && p.beat && p.beat.clip) drawWave(rollCtx, 1100, 600, p.beat, deckLen(p.beat) ? deckNow() / deckLen(p.beat) : 0);
+    if (p && !p.empty && ytOf(p.beat)) { /* the video itself is on screen */ }
+    else if (p && !p.empty && p.beat && p.beat.clip) drawWave(rollCtx, 1100, 600, p.beat, deckLen(p.beat) ? deckNow() / deckLen(p.beat) : 0);
     else if (p && !p.empty) drawRoll(rollCtx, 1100, 600, p.beat, p.layers, viewPlayer.playing ? viewPlayer.position() : null);
     deckFrame();
   }
