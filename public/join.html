@@ -33,6 +33,7 @@
   #status.show { display: block; } #status.good { border-color: var(--mint); color: var(--mint); } #status.bad { border-color: var(--hot); color: #ff6a72; }
   #bar { height: 6px; background: #1d0e11; margin-top: 10px; display: none; } #bar i { display: block; height: 100%; width: 0; background: var(--hot); }
   #pay { display: none; margin-top: 18px; padding: 14px; border: 1px solid var(--hot); } #pay.show { display: block; }
+  #prio-row { display: flex; align-items: center; gap: 10px; margin: 0 0 12px; padding: 12px; border: 1px solid #e9c46a; border-radius: 12px; color: #e9c46a; letter-spacing: .04em; cursor: pointer; } #prio-row[hidden] { display: none; } #prio { width: 20px; height: 20px; accent-color: #e9c46a; }
   #pay b { display: block; font-size: 20px; margin-bottom: 4px; } #pay span { font-size: 13px; color: var(--dim); }
   #pay a { display: block; margin-top: 12px; padding: 12px; text-align: center; font-weight: 800; letter-spacing: .08em; color: #fff; background: #1d0e11; border: 1px solid var(--hot); text-decoration: none; }
   small { display: block; margin-top: 14px; color: #6f6163; font-size: 12px; text-align: center; }
@@ -48,6 +49,10 @@
   #hud > * { pointer-events: auto; }
   #v-top { position: absolute; top: max(10px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); max-width: 92vw; background: rgba(13,7,8,.86); border: 1px solid var(--line); border-left: 4px solid var(--hot); padding: 9px 14px; font-weight: 700; text-align: center; pointer-events: none; }
   #v-say { position: absolute; left: 0; right: 0; bottom: 0; padding: 8px 10px max(10px, env(safe-area-inset-bottom)); background: linear-gradient(transparent, rgba(0,0,0,.8) 40%); }
+  #v-emotes { display: flex; gap: 6px; overflow-x: auto; margin-bottom: 8px; scrollbar-width: none; }
+  #v-emotes button { width: auto; margin: 0; flex: none; padding: 9px 12px; font-size: 13px; letter-spacing: .06em; background: rgba(13,7,8,.9); border: 1px solid #e9c46a; color: #e9c46a; box-shadow: none; border-radius: 99px; } #v-emotes button.hit { background: #e9c46a; color: #111; }
+  #v-sound { position: absolute; right: 10px; top: max(10px, env(safe-area-inset-top)); width: auto; margin: 0; padding: 9px 12px; font-size: 13px; letter-spacing: .06em; border-radius: 99px; background: rgba(13,7,8,.9); border: 1px solid var(--line); color: #f1ebec; box-shadow: none; z-index: 3; } #v-sound.on { border-color: var(--mint); color: var(--mint); }
+  #v-yt { position: absolute; width: 2px; height: 2px; left: 0; top: 0; opacity: .01; border: 0; pointer-events: none; }
   #v-chips { display: flex; gap: 6px; overflow-x: auto; margin-bottom: 8px; scrollbar-width: none; }
   #v-chips button { width: auto; margin: 0; flex: none; padding: 9px 12px; font-size: 13px; letter-spacing: 0; background: rgba(13,7,8,.9); border: 1px solid var(--line); }
   #v-row { display: flex; gap: 8px; } #v-row input { flex: 1; } #v-row button { width: auto; margin: 0; padding: 0 18px; }
@@ -77,6 +82,7 @@
 <div id="hud">
   <div class="bar t"></div><div class="bar b"></div>
   <div id="v-flash"></div><div id="v-word"></div>
+  <button id="v-sound">SOUND OFF</button><iframe id="v-yt" allow="autoplay; encrypted-media" title="Now playing"></iframe>
   <div id="v-top"></div><div id="v-tip">Drag to look around</div>
   <div id="v-next"><b id="n-head">SIGNED.</b> <span id="n-sub">You keep the desk. Send your next one.</span>
     <input id="n-title" type="text" maxlength="40" autocomplete="off" placeholder="Title">
@@ -86,6 +92,7 @@
   </div>
   <div id="v-mine"></div>
   <div id="v-say">
+    <div id="v-emotes"><button data-k="hands">HANDS UP</button><button data-k="beg">BEG</button><button data-k="dance">DANCE</button><button data-k="nod">NOD</button><button data-k="facepalm">FACEPALM</button></div>
     <div id="v-chips"><button>no no no keep me</button><button>PLEASE boss</button><button>run it back</button><button>that one is a hit</button><button>not the pan</button><button>I have another one</button><button>thank you boss</button></div>
     <div id="v-row"><input id="v-text" type="text" maxlength="70" autocomplete="off" placeholder="Say something to Bighead"><button id="v-go">SAY</button></div>
   </div>
@@ -108,7 +115,7 @@
     </div>
     <button id="a-go">SIGN IN</button>
     <div id="a-msg"></div>
-    <small>One account. Your name and your record follow you to every session.</small>
+    <small>One account. Your name and your record follow you to every session. <a href="fans.html" style="color:inherit">See the leaderboard</a></small>
   </div>
   <div id="who" hidden></div>
   <div id="builder" hidden></div>
@@ -125,6 +132,7 @@
   <input id="file" type="file" accept="audio/*,.mp3,.wav,.m4a,.ogg,.flac" title="MP3 or WAV, up to 20 MB">
   <input id="yt" type="url" inputmode="url" autocomplete="off" placeholder="YouTube, Spotify or SoundCloud link" hidden>
   <div id="pay">
+    <label id="prio-row" hidden><input type="checkbox" id="prio"> <span id="prio-label"></span></label>
     <b id="pay-price"></b>
     <span>Pay first, then send your submission. The studio checks every payment before you get a desk.</span>
     <a id="pay-link" target="_blank" rel="noopener noreferrer">PAY FOR YOUR SEAT</a>
@@ -175,7 +183,7 @@ const hud = {
   end(r) { $('e-title').textContent = r.toUpperCase(); $('e-text').textContent = r === 'sent home' ? 'Bighead passed on that one. Come back with a better one.' : 'Bighead threw you out of the building. Come back with a better one.'; $('v-end').classList.add('show'); },
 };
 function goLive(conn) {
-  if (liveConn) { liveConn = conn; return; } liveConn = conn;
+  if (liveConn) { liveConn = conn; if (soundOn) try { conn.send({ type: 'sound', on: true }); } catch (e) { /* dropped */ } return; } liveConn = conn;
   document.body.classList.add('live'); hud.title = myTitle;
   import('./viewer.js').then((m) => { view = m.start(hud); pending.forEach((d) => route(d)); pending = []; }).catch(() => { document.body.classList.remove('live'); say('You are at a desk on the studio floor. Watch the stream', 'good'); });
 }
@@ -191,6 +199,7 @@ function speak(text) {
 }
 $('v-go').addEventListener('click', () => speak($('v-text').value));
 $('v-text').addEventListener('keydown', (e) => { if (e.key === 'Enter') speak($('v-text').value); });
+$('v-emotes').addEventListener('click', (e) => { const k = e.target.dataset.k; if (!k || !liveConn) return; try { liveConn.send({ type: 'emote', k }); } catch (x) { /* dropped */ } e.target.classList.add('hit'); setTimeout(() => e.target.classList.remove('hit'), 1500); });
 $('v-chips').addEventListener('click', (e) => { if (e.target.tagName === 'BUTTON') speak(e.target.textContent); });
 $('e-again').addEventListener('click', () => location.reload());
 $('n-send').addEventListener('click', async () => {
@@ -200,6 +209,26 @@ $('n-send').addEventListener('click', async () => {
   $('n-send').disabled = true; hud.top('Sending your next submission');
   await sendFile(liveConn, { name: $('name').value.trim(), title: t, yt: lk ? lk.yt : '', link: lk ? lk.link : '', char: myChar }, f, (q) => { $('n-send').textContent = 'SENDING ' + Math.round(q * 100) + '%'; });
   $('n-send').disabled = false; $('n-send').textContent = 'SEND THE NEXT ONE'; $('n-file').value = ''; $('n-yt').value = ''; $('n-title').value = ''; hud.next(false); if (view) view.title(t);
+});
+// ---------- sound: hear what the boss is playing ----------
+// Off by default, because most fans also have the stream open and would hear everything twice.
+let soundOn = false; const speaker = new Audio(); speaker.autoplay = true; speaker.playsInline = true;
+const ytWin = () => $('v-yt').contentWindow, ytSay = (func, args = []) => { try { ytWin().postMessage(JSON.stringify({ event: 'command', func, args }), 'https://www.youtube-nocookie.com'); } catch (e) { /* not loaded */ } };
+let ytNow = { id: '', at: 0, t: 0, on: false };
+function media(d) {
+  if (!soundOn) return;
+  if (d.kind !== 'yt') { if (ytNow.id) { $('v-yt').src = 'about:blank'; ytNow = { id: '', at: 0, t: 0, on: false }; } if (d.kind === 'sp' || d.kind === 'sc') hud.top('Bighead is listening on ' + (d.kind === 'sp' ? 'Spotify' : 'SoundCloud') + '. Watch the stream to hear it'); return; }
+  if (!/^[A-Za-z0-9_-]{11}$/.test(String(d.id))) return;
+  const t = Number(d.t) || 0, mine = ytNow.t + (ytNow.on ? (Date.now() - ytNow.at) / 1000 : 0);
+  if (d.id !== ytNow.id) { $('v-yt').src = 'https://www.youtube-nocookie.com/embed/' + d.id + '?enablejsapi=1&controls=0&playsinline=1&autoplay=' + (d.on ? 1 : 0) + '&start=' + Math.floor(t); ytNow = { id: d.id, at: Date.now(), t, on: !!d.on }; return; }
+  if (Math.abs(mine - t) > 2.5) ytSay('seekTo', [t, true]);
+  ytSay(d.on ? 'playVideo' : 'pauseVideo'); ytNow = { id: d.id, at: Date.now(), t, on: !!d.on };
+}
+$('v-sound').addEventListener('click', () => {
+  soundOn = !soundOn; $('v-sound').textContent = soundOn ? 'SOUND ON' : 'SOUND OFF'; $('v-sound').classList.toggle('on', soundOn);
+  if (soundOn) { try { speaker.srcObject = new MediaStream(); speaker.play().catch(() => {}); } catch (e) { /* older browser */ } hud.top('Sound on. If the stream is open too, mute one of them'); }
+  else { speaker.pause(); speaker.srcObject = null; $('v-yt').src = 'about:blank'; ytNow = { id: '', at: 0, t: 0, on: false }; }
+  if (liveConn) try { liveConn.send({ type: 'sound', on: soundOn }); } catch (e) { /* dropped */ }
 });
 // ---------- your character ----------
 let myChar = '', building = false, closeBuilder = null;
@@ -229,7 +258,7 @@ function showAccount() {
   if (on && me) {
     $('name').value = me.name; $('name').readOnly = true;
     const rec = [me.signed ? me.signed + ' signed' : '', me.sentHome ? me.sentHome + ' sent home' : '', me.fired ? me.fired + ' fired' : ''].filter(Boolean).join(' · ') || 'No verdicts yet';
-    $('who').innerHTML = ''; $('who').append(Object.assign(document.createElement('b'), { textContent: me.name }), Object.assign(document.createElement('span'), { textContent: rec }), Object.assign(document.createElement('a'), { textContent: 'Sign out', href: '#', onclick: async (e) => { e.preventDefault(); await acct.logout(); me = null; $('name').readOnly = false; showAccount(); } }));
+    $('who').innerHTML = ''; $('who').append(Object.assign(document.createElement('b'), { textContent: me.name }), Object.assign(document.createElement('span'), { textContent: rec }), Object.assign(document.createElement('a'), { textContent: 'Your page', href: 'fans.html?id=' + me.id }), Object.assign(document.createElement('a'), { textContent: 'Sign out', href: '#', onclick: async (e) => { e.preventDefault(); await acct.logout(); me = null; $('name').readOnly = false; showAccount(); } }));
   }
 }
 import('./account.js').then(async (m) => { acct = m; if (!m.API) return; $('form').hidden = true; me = await m.me(); showAccount(); }).catch(() => {});
@@ -248,6 +277,17 @@ $('a-go').addEventListener('click', authGo);
 for (const id of ['a-email', 'a-pass', 'a-name']) $(id).addEventListener('keydown', (e) => { if (e.key === 'Enter') authGo(); });
 
 // ---------- sending a beat ----------
+let offer = { price: 0, prio: 0, link: '' };
+const wantPrio = () => offer.prio > 0 && $('prio').checked;
+function payText() { // what this fan owes, shown in the pay box
+  const cost = wantPrio() ? offer.prio : offer.price;
+  $('pay-price').textContent = cost > 0 ? (wantPrio() ? 'A priority seat costs $' : 'A seat costs $') + cost : 'A regular seat is free';
+  $('pay-link').style.display = cost > 0 && offer.link ? '' : 'none'; if (offer.link) $('pay-link').href = offer.link;
+  for (const x of [$('paidas'), $('paidas').previousElementSibling, $('pay-price').nextElementSibling]) x.style.display = cost > 0 ? '' : 'none';
+  $('send').textContent = cost > 0 ? 'I PAID, SEND IT IN' : 'SEND IT IN';
+  return cost;
+}
+$('prio').addEventListener('change', payText);
 let job = null; // what this fan is sending, kept so a dropped connection can pick itself back up
 $('send').addEventListener('click', async () => {
   if (busy) return;
@@ -272,6 +312,7 @@ $('send').addEventListener('click', async () => {
 function connect(again) {
   const J = job; if (!J || J.done) return;
   const peer = new Peer();
+  peer.on('call', (call) => { call.answer(); call.on('stream', (s) => { if (!soundOn) return; speaker.srcObject = s; speaker.play().catch(() => {}); }); });
   let settled = false;
   const retry = () => { if (settled || J.done) return; settled = true; try { peer.destroy(); } catch (e) { /* gone */ } if (++J.tries > 90) { J.done = true; note('The studio did not come back. Refresh to try again', 'bad'); return; } note('Lost the studio. Reconnecting'); setTimeout(() => connect(true), 4000); };
   const note = (text, cls) => { if (liveConn) hud.top(text); else say(text, cls); };
@@ -283,32 +324,33 @@ function connect(again) {
     const upload = async () => {
       const paidAs = $('paidas').value.trim();
       if (J.accounts && !J.entry) { // claim a place in line under this account
-        const r = await acct.call('POST', '/api/rooms/' + J.room + '/entries', { title: J.title, kind: J.yt || J.link ? 'video' : 'file', paidAs });
+        const r = await acct.call('POST', '/api/rooms/' + J.room + '/entries', { title: J.title, kind: J.yt || J.link ? 'video' : 'file', paidAs, prio: wantPrio() });
         if (r.error) { conn.close(); return fail(r.error); }
         J.entry = r.entry.id;
       }
       note(again ? 'Back in. Sending your submission again' : 'Sending your submission'); $('bar').style.display = 'block';
-      await sendFile(conn, { paidAs, name: J.name, yt: J.yt, link: J.link, title: J.title, entry: J.entry, char: myChar }, J.file, (f) => { $('bar').firstChild.style.width = Math.round(f * 100) + '%'; });
+      await sendFile(conn, { paidAs, name: J.name, yt: J.yt, link: J.link, title: J.title, entry: J.entry, char: myChar, prio: wantPrio() }, J.file, (f) => { $('bar').firstChild.style.width = Math.round(f * 100) + '%'; });
       if (!again) say('Sent. Waiting for the studio to load it');
     };
     conn.on('open', () => { clearTimeout(timer); J.tries = 0; if (liveConn) liveConn = conn; });
     conn.on('data', (d) => {
       if (!d || !d.type) return;
       if (d.type === 'hello') {
-        const price = Number(d.price) || 0;
+        const price = Number(d.price) || 0, prio = Number(d.prio) || 0;
         if (again) { upload(); return; } // the studio already knows whether this seat is paid
-        if (price > 0 && !$('pay').classList.contains('show')) { // paid room: show the price first, send on the next press
-          $('pay-price').textContent = 'A seat costs $' + price;
-          if (/^https:\/\//.test(d.link || '')) $('pay-link').href = d.link; else $('pay-link').style.display = 'none';
-          $('pay').classList.add('show'); $('send').textContent = 'I PAID, SEND IT IN';
-          say('This room has paid seats. Pay, then press send again'); busy = false; $('send').disabled = false; settled = true; job = null; conn.close(); peer.destroy(); return;
+        offer = { price, prio, link: /^https:\/\//.test(d.link || '') ? d.link : '' };
+        if ((price > 0 || prio > 0) && !$('pay').classList.contains('show')) { // paid or priority seats: show the price first, send on the next press
+          $('prio-row').hidden = !(prio > 0); $('prio-label').textContent = 'Priority seat, $' + prio + '. Skip the line';
+          payText(); $('pay').classList.add('show');
+          say(price > 0 ? 'This room has paid seats. Pay, then press send again' : 'Seats are free. Want to skip the line? Tick the priority seat and pay. Then press send again'); busy = false; $('send').disabled = false; settled = true; job = null; conn.close(); peer.destroy(); return;
         }
-        if (price > 0 && !$('paidas').value.trim()) { say('Type the name or email you paid with', 'bad'); busy = false; $('send').disabled = false; settled = true; job = null; conn.close(); peer.destroy(); return; }
+        if (payText() > 0 && !$('paidas').value.trim()) { say('Type the name or email you paid with', 'bad'); busy = false; $('send').disabled = false; settled = true; job = null; conn.close(); peer.destroy(); return; }
         upload(); return;
       }
       if (d.type === 'door') return say('Sent. The studio is checking your payment. Keep this page open', 'good');
       if (d.type === 'queued') say(d.ahead > 1 ? 'You are in line. ' + (d.ahead - 1) + ' ahead of you. Keep this page open' : 'You are next up. Keep this page open', 'good');
       else if (d.type === 'seated') { say('You are at a desk on the studio floor. Watch the stream', 'good'); goLive(conn); }
+      else if (d.type === 'media') media(d);
       else if (d.type === 'w' || d.type === 'fx') { if (!liveConn && d.type === 'w') goLive(conn); route(d); }
       else if (liveConn && d.type === 'result') { if (d.result !== 'signed') J.done = true; route(d); }
       else if (d.type === 'result') { if (d.result !== 'signed') J.done = true; say(d.result === 'signed' ? 'SIGNED. The boss signed your submission' : 'Verdict: ' + d.result + '. Come back with a better one', d.result === 'signed' ? 'good' : 'bad'); busy = false; $('send').disabled = false; }

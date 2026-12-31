@@ -35,7 +35,8 @@ db.exec(`
   CREATE INDEX IF NOT EXISTS entries_room ON entries (room, status);
   CREATE INDEX IF NOT EXISTS entries_user ON entries (user_id, created_at);
 `);
-try { db.exec(`ALTER TABLE users ADD COLUMN char TEXT NOT NULL DEFAULT ''`); } catch (e) { /* already there */ }
+db.exec('CREATE TABLE IF NOT EXISTS wins (id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL, title TEXT NOT NULL, at INTEGER NOT NULL); CREATE INDEX IF NOT EXISTS wins_user ON wins (user_id, at);');
+for (const sql of [`ALTER TABLE users ADD COLUMN char TEXT NOT NULL DEFAULT ''`, `ALTER TABLE rooms ADD COLUMN priority_price INTEGER NOT NULL DEFAULT 0`, `ALTER TABLE entries ADD COLUMN priority INTEGER NOT NULL DEFAULT 0`]) try { db.exec(sql); } catch (e) { /* already there */ }
 const q = (sql) => db.prepare(sql);
 const now = () => Date.now();
 
@@ -75,8 +76,8 @@ setInterval(() => { const t = now(); for (const [k, v] of hits) if (!v.some((x) 
 // ---------- rooms ----------
 const CODE = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const pick = (n, set) => [...crypto.randomBytes(n)].map((b) => set[b % set.length]).join('');
-const roomOut = (r, full) => ({ code: r.code, open: !!r.open, price: r.price, payLink: r.pay_link, ...(full ? { modKey: r.mod_key } : {}) });
-const entryOut = (e) => ({ id: e.id, userId: e.user_id, name: e.name, title: e.title, kind: e.kind, paidAs: e.paid_as, status: e.status, at: e.created_at });
+const roomOut = (r, full) => ({ code: r.code, open: !!r.open, price: r.price, prio: r.priority_price, payLink: r.pay_link, ...(full ? { modKey: r.mod_key } : {}) });
+const entryOut = (e) => ({ id: e.id, userId: e.user_id, name: e.name, title: e.title, kind: e.kind, paidAs: e.paid_as, status: e.status, prio: !!e.priority, at: e.created_at });
 const LIVE = ['door', 'queued', 'seated']; // still in the building
 const ENDS = { signed: 'signed', 'sent home': 'sent_home', fired: 'fired' };
 const cleanLink = (v) => { const s = String(v || '').trim().slice(0, 300); return /^https:\/\/[^\s<>"']+$/.test(s) ? s : ''; };
@@ -123,6 +124,16 @@ async function route(req, url, ip) {
     return { token: newSession(u.id), user: pub(u) };
   }
 
+  // public pages: the leaderboard and a fan's own page. Names and titles only, never an email.
+  const fanOut = (u) => ({ id: u.id, name: u.name, signed: u.signed, sentHome: u.sent_home, fired: u.fired, char: u.char || '' });
+  if (M === 'GET' && p === '/api/leaderboard') return { fans: q('SELECT * FROM users WHERE signed > 0 ORDER BY signed DESC, fired ASC, id ASC LIMIT 25').all().map(fanOut) };
+  const fm = /^\/api\/fans\/(\d{1,9})$/.exec(p);
+  if (M === 'GET' && fm) {
+    const u = q('SELECT * FROM users WHERE id = ?').get(Number(fm[1]));
+    if (!u) throw fail(404, 'No fan with that page.');
+    const rank = u.signed > 0 ? q('SELECT COUNT(*) AS n FROM users WHERE signed > ?').get(u.signed).n + 1 : 0;
+    return { fan: { ...fanOut(u), rank, since: u.created_at }, signed: q('SELECT title, at FROM wins WHERE user_id = ? ORDER BY id DESC LIMIT 20').all(u.id) };
+  }
   const me = userFor(req);
   if (M === 'GET' && p === '/api/me') {
     if (!me) throw fail(401, 'Not signed in.');
@@ -154,12 +165,12 @@ async function route(req, url, ip) {
   if (M === 'POST' && p === '/api/rooms') { // open a session, or carry on with the one already open
     if (!isAdmin(me)) throw fail(403, 'Only the studio owner can run a live session.');
     const b = await readBody(req);
-    const price = Math.max(0, Math.min(500, Math.round(Number(b.price) || 0))), link = cleanLink(b.payLink);
+    const price = Math.max(0, Math.min(500, Math.round(Number(b.price) || 0))), prio = Math.max(0, Math.min(500, Math.round(Number(b.prio) || 0))), link = cleanLink(b.payLink);
     let r = q('SELECT * FROM rooms WHERE host_id = ? AND open = 1 ORDER BY created_at DESC').get(me.id);
-    if (r) q('UPDATE rooms SET price = ?, pay_link = ? WHERE code = ?').run(price, link, r.code);
+    if (r) q('UPDATE rooms SET price = ?, priority_price = ?, pay_link = ? WHERE code = ?').run(price, prio, link, r.code);
     else {
       let code; do { code = pick(5, CODE); } while (q('SELECT 1 FROM rooms WHERE code = ?').get(code));
-      q('INSERT INTO rooms (code, host_id, mod_key, price, pay_link, created_at) VALUES (?, ?, ?, ?, ?, ?)').run(code, me.id, pick(12, 'abcdefghijkmnpqrstuvwxyz23456789'), price, link, now());
+      q('INSERT INTO rooms (code, host_id, mod_key, price, priority_price, pay_link, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)').run(code, me.id, pick(12, 'abcdefghijkmnpqrstuvwxyz23456789'), price, prio, link, now());
       r = { code };
     }
     return { room: roomOut(q('SELECT * FROM rooms WHERE code = ?').get(r.code), true) };
@@ -192,8 +203,8 @@ async function route(req, url, ip) {
         return { entry: entryOut({ ...live, title, kind }) };
       }
       if (q(`SELECT COUNT(*) AS n FROM entries WHERE room = ? AND status IN ('door', 'queued', 'seated')`).get(r.code).n >= 120) throw fail(429, 'The line is full right now. Try again soon.');
-      const status = r.price > 0 ? 'door' : 'queued';
-      const ins = q('INSERT INTO entries (room, user_id, name, title, kind, paid_as, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)').run(r.code, me.id, me.name, title, kind, paidAs, status, now(), now());
+      const wantPrio = !!b.prio && r.priority_price > 0, status = r.price > 0 || wantPrio ? 'door' : 'queued';
+      const ins = q('INSERT INTO entries (room, user_id, name, title, kind, paid_as, status, priority, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').run(r.code, me.id, me.name, title, kind, paidAs, status, wantPrio ? 1 : 0, now(), now());
       return { entry: entryOut(q('SELECT * FROM entries WHERE id = ?').get(ins.lastInsertRowid)) };
     }
     if (rm[3] && M === 'POST') { // the studio moves someone along: let in, seated, turned away, or the verdict
@@ -204,6 +215,7 @@ async function route(req, url, ip) {
       if (![...LIVE, 'denied', ...Object.keys(ENDS)].includes(status)) throw fail(400, 'Unknown status.');
       if (status === 'signed') { // signed fans keep the desk, so the entry stays live and the win is counted
         q('UPDATE users SET signed = signed + 1 WHERE id = ?').run(e.user_id);
+        q('INSERT INTO wins (user_id, title, at) VALUES (?, ?, ?)').run(e.user_id, e.title, now());
         q(`UPDATE entries SET status = 'seated', updated_at = ? WHERE id = ?`).run(now(), e.id);
         return { entry: entryOut({ ...e, status: 'seated' }) };
       }

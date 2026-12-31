@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Stream overlay | Bighead Studio</title>
+<meta name="robots" content="noindex">
+<style>
+@font-face { font-family: "Barlow Condensed"; font-weight: 600; src: url("vendor/fonts/BarlowCondensed-600.woff2") format("woff2"); }
+@font-face { font-family: "Barlow Condensed"; font-weight: 700 900; src: url("vendor/fonts/BarlowCondensed-700.woff2") format("woff2"); }
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; font-family: "Barlow Condensed", system-ui, sans-serif; color: #f5f1ea; text-transform: uppercase; }
+body.demo { background: #20242c; }
+#now { position: fixed; left: 40px; bottom: 40px; display: flex; align-items: stretch; background: rgba(8,8,10,.92); border: 1px solid #2a2a33; border-left: 6px solid #e5182a; border-radius: 18px; overflow: hidden; transform: translateY(160%); transition: transform .5s cubic-bezier(.2,.9,.2,1); max-width: 70vw; }
+#now.show { transform: none; }
+#face { width: 118px; background: radial-gradient(circle at 50% 30%, #3a0c12, #0c0708); flex: none; display: flex; align-items: flex-end; } #face svg { width: 100%; display: block; }
+#txt { padding: 14px 24px 16px 18px; min-width: 0; }
+#tag { font-weight: 600; font-size: 17px; letter-spacing: .2em; color: #ff3b47; }
+#name { font-weight: 700; font-size: 46px; line-height: 1; margin-top: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#title { font-weight: 600; font-size: 24px; letter-spacing: .04em; color: #c9c5bc; margin-top: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-transform: none; }
+#info { position: fixed; right: 40px; top: 36px; background: rgba(8,8,10,.88); border: 1px solid #2a2a33; border-radius: 99px; padding: 10px 20px; font-weight: 600; font-size: 22px; letter-spacing: .1em; display: none; } #info.show { display: block; } #info b { color: #e9c46a; font-weight: 700; }
+#verdict { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; pointer-events: none; opacity: 0; transform: scale(1.4); transition: opacity .25s, transform .35s cubic-bezier(.2,1.4,.3,1); text-align: center; }
+#verdict.show { opacity: 1; transform: none; }
+#v-word { font-weight: 700; font-size: 190px; line-height: .9; letter-spacing: .02em; -webkit-text-stroke: 3px #000; text-shadow: 0 10px 0 #000, 0 0 80px currentColor; }
+#v-who { font-weight: 700; font-size: 44px; margin-top: 18px; background: rgba(8,8,10,.9); padding: 8px 24px; border-radius: 12px; }
+#verdict.signed #v-word { color: #39d98a; } #verdict.fired #v-word, #verdict.home #v-word { color: #ff3b47; }
+#msg { position: fixed; left: 40px; top: 36px; font-weight: 600; font-size: 20px; letter-spacing: .08em; background: rgba(8,8,10,.9); padding: 8px 16px; border-radius: 10px; display: none; } #msg.show { display: block; }
+</style></head><body>
+<div id="msg"></div>
+<div id="info"></div>
+<div id="now"><div id="face"></div><div id="txt"><div id="tag">Now reviewing</div><div id="name"></div><div id="title"></div></div></div>
+<div id="verdict"><div id="v-word"></div><div id="v-who"></div></div>
+<script src="vendor/peerjs.min.js"></script>
+<script type="module">
+import { charSvg } from './shared/charart.js';
+const $ = (id) => document.getElementById(id);
+const q = new URLSearchParams(location.search), roomCode = (q.get('room') || '').toUpperCase().replace(/[^A-Z0-9]/g, ''), key = q.get('key') || '';
+const say = (t) => { $('msg').textContent = t; $('msg').classList.toggle('show', !!t); };
+const KIND = { yt: 'YouTube video', sp: 'Spotify', sc: 'SoundCloud', file: 'Audio file' };
+let lastVerdict = null, first = true, hideV = 0;
+function draw(d) {
+  const n = d.now;
+  if (n) { $('name').textContent = n.name; $('title').textContent = n.title + (KIND[n.kind] ? '  ·  ' + KIND[n.kind] : ''); $('face').innerHTML = charSvg(n.char); }
+  $('now').classList.toggle('show', !!n);
+  const line = (d.queue || []).length;
+  $('info').innerHTML = ''; $('info').append('Room ', Object.assign(document.createElement('b'), { textContent: d.code || roomCode }), '  ·  ', Object.assign(document.createElement('b'), { textContent: String(line) }), ' in line');
+  $('info').classList.add('show');
+  const v = (d.board || [])[0], vk = v ? v.name + v.title + v.result + (v.at || '') : '';
+  if (!first && v && vk !== lastVerdict && ['signed', 'fired', 'sent home'].includes(v.result)) {
+    $('v-word').textContent = v.result === 'signed' ? 'Signed' : v.result === 'fired' ? 'Fired' : 'Sent home'; $('v-who').textContent = v.name;
+    $('verdict').className = 'show ' + (v.result === 'signed' ? 'signed' : v.result === 'fired' ? 'fired' : 'home');
+    clearTimeout(hideV); hideV = setTimeout(() => { $('verdict').className = ''; }, 4500);
+  }
+  lastVerdict = vk; first = false;
+}
+if (q.get('demo')) { // a look at the overlay without a room
+  document.body.classList.add('demo');
+  draw({ code: 'D3DGS', queue: [1, 2, 3], board: [], now: { name: 'BeatKid', title: 'Favorite dress', kind: 'yt', char: 'c1.0.2.1.4.4.1.3.4.1.3.1.2' } });
+  setTimeout(() => draw({ code: 'D3DGS', queue: [1, 2, 3], board: [{ name: 'BeatKid', title: 'Favorite dress', result: q.get('demo') === 'fired' ? 'fired' : 'signed', at: 1 }], now: null }), 600);
+} else {
+  let tries = 0;
+  (function connect() {
+    if (!roomCode || !key) return say('This overlay link is missing its room or key. Copy it again from the game');
+    const peer = new Peer(); let ok = false;
+    const retry = () => { try { peer.destroy(); } catch (e) { /* gone */ } if (tries++ < 2000) setTimeout(connect, 5000); };
+    peer.on('error', retry);
+    peer.on('open', () => {
+      const conn = peer.connect('bhstudio-' + roomCode, { reliable: true, metadata: { mod: key, overlay: true } });
+      conn.on('data', (d) => { if (d && d.type === 'mod') { ok = true; tries = 0; say(''); draw(d); } else if (d && d.type === 'error') say(d.text); });
+      conn.on('close', () => { if (ok) retry(); });
+    });
+  })();
+}
+</script></body></html>

@@ -1034,6 +1034,19 @@ export function makeBoss(headScale = 1.85) {
   for (const f of a.fores) f.rotation.x = -0.5;
   return a;
 }
+// A fan's reaction from their seat. Call every frame with the time since it started; false means it is over.
+export const EMOTES = { hands: 'HANDS UP', beg: 'BEG', dance: 'DANCE', nod: 'NOD', facepalm: 'FACEPALM' };
+export function emotePose(a, k, t) {
+  const A = a.arms, F = a.fores, len = 2.6;
+  if (t > len || !EMOTES[k]) { A[0].rotation.x = A[1].rotation.x = 0; F[0].rotation.x = F[1].rotation.x = 0; a.head.rotation.x = 0; a.head.rotation.z = 0; a.upper.rotation.z = 0; return false; }
+  const e = Math.min(1, t / 0.2) * Math.min(1, (len - t) / 0.3), w = Math.sin(t * 12);
+  if (k === 'hands') { A[0].rotation.x = A[1].rotation.x = e * (1.9 + w * 0.12); F[0].rotation.x = F[1].rotation.x = e * 0.3; a.head.rotation.x = -0.25 * e; }
+  else if (k === 'beg') { A[0].rotation.x = A[1].rotation.x = e * 0.75; F[0].rotation.x = F[1].rotation.x = e * (0.9 + w * 0.15); a.upper.rotation.x = 0.28 * e + w * 0.03; a.head.rotation.x = -0.2 * e; }
+  else if (k === 'dance') { A[0].rotation.x = e * (0.9 + w * 0.5); A[1].rotation.x = e * (0.9 - w * 0.5); F[0].rotation.x = F[1].rotation.x = e * 0.5; a.upper.rotation.z = w * 0.12 * e; a.head.rotation.z = -w * 0.1 * e; }
+  else if (k === 'nod') { a.head.rotation.x = e * (0.1 + Math.sin(t * 9) * 0.28); }
+  else { A[1].rotation.x = e * 1.5; F[1].rotation.x = e * 1.3; a.head.rotation.x = 0.35 * e; }
+  return true;
+}
 export function setFace(a, kind) {
   if (a.face === kind) return;
   a.face = kind; a.headMesh.material.map = a.faces[kind]; a.headMesh.material.needsUpdate = true;
