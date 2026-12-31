@@ -22,6 +22,7 @@
 <script type="importmap">{"imports":{"three":"./vendor/three.module.js"}}</script>
 </head>
 <body>
+<script>/* phones go straight to the landing page, before anything else is drawn */ try { if (matchMedia('(pointer: coarse)').matches && Math.min(innerWidth, innerHeight) < 820 && !sessionStorage.getItem('bhs_desktop')) document.body.classList.add('phone'); } catch (e) {}</script>
 <canvas id="scene"></canvas>
 <div id="phone">
   <img src="brand/studio-logo.png" alt="Bighead Studio">

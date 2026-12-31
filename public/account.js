@@ -1,6 +1,6 @@
 // Accounts. Talks to the Bighead Studio accounts server (see backend/server.js).
 // When no server is set, API is '' and the game works as it always did, with no sign in.
-const LIVE_API = ''; // filled in when the accounts server is deployed
+const LIVE_API = 'https://bighead-studio-production.up.railway.app'; // filled in when the accounts server is deployed
 export const API = (() => {
   const h = location.hostname;
   if (h === 'killbighead.com' || h === 'www.killbighead.com') return LIVE_API;
