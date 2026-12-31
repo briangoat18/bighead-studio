@@ -1704,12 +1704,17 @@ if (TOUCH) {
   const press = (key) => window.dispatchEvent(new KeyboardEvent('keydown', { key }));
   const ui = document.createElement('div'); ui.id = 'touch';
   ui.innerHTML = '<div id="t-stick"><i></i></div>'
-    + '<div id="t-top"><button data-k="Tab">MENU</button><button data-k="wpn">WEAPON</button><button data-k="mic">HOLD TO TALK</button></div>'
+    + '<div id="t-top"><button data-k="mic">MIC</button><button data-k="wpn">WEAPON</button><button data-k="Tab">MENU</button></div>'
     + '<div id="t-pad"><button data-k="x" class="t-fire">FIRE</button><button data-k="f">TYPE</button><button data-k="e" class="t-use">USE</button><button data-k=" " class="t-hit">HIT</button></div>'
     + '<button id="t-close">CLOSE</button>';
   document.body.appendChild(ui);
   const fireBtn = ui.querySelector('.t-fire');
-  setInterval(() => { const sure = !!confirmFire && mode === 'play'; fireBtn.classList.toggle('sure', sure); fireBtn.textContent = sure ? 'SURE?' : 'FIRE'; }, 200);
+  if (!window.isSecureContext) ui.querySelector('[data-k=mic]').remove(); // browsers only give the mic to https pages
+  setInterval(() => { // buttons only show when they do something
+    const sure = !!confirmFire && mode === 'play'; fireBtn.classList.toggle('sure', sure); fireBtn.textContent = sure ? 'SURE?' : 'FIRE';
+    const tp = target && state && state.seats[target.i], prod = !!(tp && !tp.empty), cl = document.body.classList;
+    cl.toggle('t-prod', prod || sure); cl.toggle('t-usable', prod || !!zynTarget || !!rackTarget); cl.toggle('t-armed', owned.size > 0);
+  }, 120);
   ui.addEventListener('touchstart', (e) => {
     const b = e.target.closest('button'); if (!b) return;
     e.preventDefault(); audio();
@@ -1753,5 +1758,6 @@ if (TOUCH) {
   $('pong').addEventListener('touchmove', (e) => { e.preventDefault(); const r = e.target.getBoundingClientRect(); pongIn.mouseY = (e.touches[0].clientY - r.top) / r.height; }, { passive: false });
   $('pong').addEventListener('touchstart', () => { if (pong.state.over) press(' '); });
   $('cine').addEventListener('touchstart', () => { if (mode === 'scene') press('Enter'); });
+  $('event').addEventListener('touchstart', (e) => { e.preventDefault(); press('k'); }, { passive: false }); // tap a paid request to pay it
   document.addEventListener('gesturestart', (e) => e.preventDefault());
 }
