@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Send your beat | Bighead Studio</title>
+<style>
+  :root { --ink: #0d0708; --line: #3d2227; --hot: #e3131f; --dim: #a8979a; --mint: #6ff0b4; }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; background: radial-gradient(circle at 50% 0, #2a0a0e, #050304 70%); color: #f1ebec; font-family: ui-sans-serif, system-ui, "Segoe UI", Helvetica, Arial, sans-serif; display: grid; place-items: center; padding: 20px; }
+  .card { width: min(480px, 100%); background: var(--ink); border: 1px solid var(--line); border-top: 4px solid var(--hot); padding: 28px; }
+  img { width: 190px; display: block; margin: 0 auto 6px; filter: drop-shadow(0 0 16px rgba(227,19,31,.45)); }
+  h1 { font-size: 22px; margin: 6px 0 4px; text-align: center; }
+  p { color: var(--dim); font-size: 14px; line-height: 1.5; margin: 0 0 16px; text-align: center; }
+  label { display: block; font-size: 12px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--dim); margin: 14px 0 6px; }
+  input[type=text] { width: 100%; padding: 12px; font-size: 16px; background: #0a0506; color: #fff; border: 1px solid var(--line); }
+  input[type=file] { width: 100%; padding: 10px; font-size: 14px; background: #0a0506; color: var(--dim); border: 1px dashed var(--line); }
+  button { width: 100%; margin-top: 20px; padding: 14px; font-size: 16px; font-weight: 800; letter-spacing: .08em; background: var(--hot); color: #fff; border: 0; cursor: pointer; }
+  button:disabled { opacity: .45; cursor: default; }
+  #status { margin-top: 18px; padding: 14px; font-size: 15px; font-weight: 600; text-align: center; border: 1px solid var(--line); display: none; }
+  #status.show { display: block; } #status.good { border-color: var(--mint); color: var(--mint); } #status.bad { border-color: var(--hot); color: #ff6a72; }
+  #bar { height: 6px; background: #1d0e11; margin-top: 10px; display: none; } #bar i { display: block; height: 100%; width: 0; background: var(--hot); }
+  #pay { display: none; margin-top: 18px; padding: 14px; border: 1px solid var(--hot); } #pay.show { display: block; }
+  #pay b { display: block; font-size: 20px; margin-bottom: 4px; } #pay span { font-size: 13px; color: var(--dim); }
+  #pay a { display: block; margin-top: 12px; padding: 12px; text-align: center; font-weight: 800; letter-spacing: .08em; color: #fff; background: #1d0e11; border: 1px solid var(--hot); text-decoration: none; }
+  small { display: block; margin-top: 14px; color: #6f6163; font-size: 12px; text-align: center; }
+</style>
+</head>
+<body>
+<div class="card">
+  <img src="brand/logo.png" alt="Bighead Music Group">
+  <h1>Take a desk. Play your beat.</h1>
+  <p>Send in one beat. You get a seat on the studio floor and the boss decides live: signed, sent home, or fired.</p>
+  <label for="room">Room code</label>
+  <input id="room" type="text" maxlength="8" autocomplete="off" placeholder="From the stream">
+  <label for="name">Your producer name</label>
+  <input id="name" type="text" maxlength="20" autocomplete="off" placeholder="How you want to be called">
+  <label for="title">Beat title</label>
+  <input id="title" type="text" maxlength="40" autocomplete="off" placeholder="Name of the beat">
+  <label for="file">Your beat (MP3 or WAV, up to 20 MB)</label>
+  <input id="file" type="file" accept="audio/*,.mp3,.wav,.m4a,.ogg,.flac">
+  <div id="pay">
+    <b id="pay-price"></b>
+    <span>Pay first, then send your beat. The studio checks every payment before you get a desk.</span>
+    <a id="pay-link" target="_blank" rel="noopener noreferrer">PAY FOR YOUR SEAT</a>
+    <label for="paidas">Name or email you paid with</label>
+    <input id="paidas" type="text" maxlength="40" autocomplete="off" placeholder="So the studio can match your payment">
+  </div>
+  <button id="send">SEND IT IN</button>
+  <div id="bar"><i></i></div>
+  <div id="status"></div>
+  <small>Your file goes straight to the stream's game and is not stored anywhere else. Keep this page open to see the verdict.</small>
+</div>
+<script src="vendor/peerjs.min.js"></script>
+<script>
+const $ = (id) => document.getElementById(id);
+const q = new URLSearchParams(location.search);
+if (q.get('room')) $('room').value = q.get('room').toUpperCase();
+$('name').value = localStorage.getItem('bhs_name') || '';
+const say = (text, kind = '') => { const s = $('status'); s.textContent = text; s.className = 'show ' + kind; };
+let busy = false;
+$('send').addEventListener('click', () => {
+  if (busy) return;
+  const room = $('room').value.trim().toUpperCase().replace(/[^A-Z0-9]/g, ''), name = $('name').value.trim(), title = $('title').value.trim(), file = $('file').files[0];
+  if (!room) return say('Type the room code from the stream', 'bad');
+  if (!name) return say('Pick a producer name', 'bad');
+  if (!file) return say('Choose your beat file', 'bad');
+  if (file.size > 20e6) return say('That file is over 20 MB. Bounce an MP3 instead', 'bad');
+  localStorage.setItem('bhs_name', name);
+  busy = true; $('send').disabled = true; say('Connecting to the studio');
+  const peer = new Peer();
+  const fail = (text) => { say(text, 'bad'); busy = false; $('send').disabled = false; try { peer.destroy(); } catch (e) { /* gone */ } };
+  const timer = setTimeout(() => fail('Could not reach the studio. Check the room code, and that the stream has the room open'), 15000);
+  peer.on('error', (e) => { clearTimeout(timer); fail(e.type === 'peer-unavailable' ? 'No room with that code is open right now' : 'Connection problem. Try again'); });
+  peer.on('open', () => {
+    const conn = peer.connect('bhstudio-' + room, { reliable: true });
+    const upload = async () => {
+      say('Sending your beat'); $('bar').style.display = 'block';
+      conn.send({ type: 'beat', paidAs: $('paidas').value.trim(), name, title: title || file.name.replace(/\.[^.]+$/, ''), mime: file.type, size: file.size });
+      const data = new Uint8Array(await file.arrayBuffer()), step = 48000;
+      for (let i = 0; i < data.length; i += step) {
+        conn.send(data.slice(i, i + step));
+        $('bar').firstChild.style.width = Math.round((i / data.length) * 100) + '%';
+        while (conn.dataChannel && conn.dataChannel.bufferedAmount > 1e6) await new Promise((r) => setTimeout(r, 40));
+      }
+      conn.send({ type: 'end' });
+      $('bar').firstChild.style.width = '100%';
+      say('Sent. Waiting for the studio to load it');
+    };
+    conn.on('open', () => clearTimeout(timer));
+    conn.on('data', (d) => {
+      if (!d || !d.type) return;
+      if (d.type === 'hello') {
+        const price = Number(d.price) || 0;
+        if (price > 0 && !$('pay').classList.contains('show')) { // paid room: show the price first, send on the next press
+          $('pay-price').textContent = 'A seat costs $' + price;
+          if (/^https:\/\//.test(d.link || '')) $('pay-link').href = d.link; else $('pay-link').style.display = 'none';
+          $('pay').classList.add('show'); $('send').textContent = 'I PAID, SEND IT IN';
+          say('This room has paid seats. Pay, then press send again'); busy = false; $('send').disabled = false; conn.close(); peer.destroy(); return;
+        }
+        if (price > 0 && !$('paidas').value.trim()) { say('Type the name or email you paid with', 'bad'); busy = false; $('send').disabled = false; conn.close(); peer.destroy(); return; }
+        upload(); return;
+      }
+      if (d.type === 'door') return say('Sent. The studio is checking your payment. Keep this page open', 'good');
+      if (d.type === 'queued') say(d.ahead > 1 ? 'You are in line. ' + (d.ahead - 1) + ' ahead of you. Keep this page open' : 'You are next up. Keep this page open', 'good');
+      else if (d.type === 'seated') say('You are at a desk on the studio floor. Watch the stream', 'good');
+      else if (d.type === 'result') { say(d.result === 'signed' ? 'SIGNED. The boss signed your beat' : 'Verdict: ' + d.result + '. Come back with a better one', d.result === 'signed' ? 'good' : 'bad'); busy = false; $('send').disabled = false; }
+      else if (d.type === 'error') fail(d.text || 'The studio could not read that file');
+    });
+    conn.on('close', () => { if (busy) { say('The studio closed the room', 'bad'); busy = false; $('send').disabled = false; } });
+  });
+});
+</script>
+</body>
+</html>

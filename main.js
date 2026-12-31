@@ -454,6 +454,87 @@ async function importBeats(files) {
   if (n) { toast(n + (n === 1 ? ' viewer beat' : ' viewer beats') + ' in line. They take the next open desks'); sfx('hired'); }
   if (mode === 'board') renderBoard();
 }
+// Live room: viewers open the join page, type the room code, and their file comes straight here, browser to browser.
+const JOIN_URL = 'https://briangoat18.github.io/bighead-studio/join.html';
+let room = null;
+function openRoom() {
+  if (room) return;
+  if (!window.Peer) { toast('Live rooms need an internet connection', true); return; }
+  const code = [...Array(5)].map(() => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[Math.floor(Math.random() * 32)]).join('');
+  const peer = new window.Peer('bhstudio-' + code);
+  room = { code, peer, conns: new Map(), seated: new Set(), told: new Set(), live: false, people: 0, door: [] };
+  peer.on('open', () => { room.live = true; toast('Live room ' + code + ' is open'); sfx('hired'); renderRoom(); });
+  peer.on('error', (e) => { if (!room.live) { toast('Could not open a live room. Try again', true); room = null; renderRoom(); } });
+  peer.on('disconnected', () => { try { peer.reconnect(); } catch (e) { /* closed */ } });
+  peer.on('connection', (conn) => {
+    room.people++;
+    let meta = null, parts = [], got = 0;
+    conn.on('open', () => { const d = doorCfg(); conn.send({ type: 'hello', price: d.price, link: d.link }); });
+    conn.on('data', async (d) => {
+      if (d && d.type === 'beat') { meta = d; parts = []; got = 0; return; }
+      if (d && d.type === 'end' && meta) {
+        const m = meta; meta = null;
+        const id = 'clip' + Date.now().toString(36) + Math.floor(Math.random() * 1e4);
+        try {
+          const buf = await loadClip(id, new Blob(parts, { type: m.mime || 'audio/mpeg' }));
+          const entry = { id, conn, name: String(m.name || 'Viewer').slice(0, 20), title: String(m.title || 'Untitled').slice(0, 40), paidAs: String(m.paidAs || '').slice(0, 40), seconds: Math.round(buf.duration) };
+          if (doorCfg().price > 0) { // paid seats: they wait at the door until someone checks the payment
+            if (room.door.length >= 60) throw new Error('full');
+            room.door.push(entry); conn.send({ type: 'door' });
+            toast(entry.name + ' is at the door. Press Tab to check their payment'); sfx('ready'); renderRoom();
+          } else { await letIn(entry); toast(entry.name + ' sent in a beat'); sfx('ready'); }
+        } catch (e) { conn.send({ type: 'error', text: 'The studio could not read that file. Send an MP3 or WAV' }); }
+        parts = [];
+        return;
+      }
+      if (!meta || !d) return;
+      const u = d instanceof ArrayBuffer ? new Uint8Array(d) : ArrayBuffer.isView(d) ? new Uint8Array(d.buffer, d.byteOffset, d.byteLength) : null;
+      if (!u) return;
+      got += u.length;
+      if (got > 21e6) { meta = null; parts = []; conn.send({ type: 'error', text: 'That file is too big' }); return; }
+      parts.push(u);
+    });
+  });
+  renderRoom();
+}
+function doorCfg() { const price = Math.max(0, Math.min(500, Number(localStorage.getItem('bhs_price')) || 0)), link = localStorage.getItem('bhs_paylink') || ''; return { price, link: /^https:\/\//.test(link) ? link : '' }; }
+async function letIn(en) {
+  await act('submit', 0, { name: en.name, title: en.title, clip: en.id, seconds: en.seconds });
+  room.conns.set(en.id, en.conn);
+  try { en.conn.send({ type: 'queued', ahead: state.subs || 1 }); } catch (e) { /* left */ }
+}
+$('door-price').value = localStorage.getItem('bhs_price') || '';
+$('door-link').value = localStorage.getItem('bhs_paylink') || '';
+$('door-price').addEventListener('change', (e) => { localStorage.setItem('bhs_price', String(Math.max(0, Math.min(500, Number(e.target.value) || 0)))); toast(doorCfg().price ? 'Seats now cost $' + doorCfg().price : 'Seats are free'); });
+$('door-link').addEventListener('change', (e) => { const v = e.target.value.trim(); if (v && !/^https:\/\//.test(v)) return toast('The payment link must start with https://', true); localStorage.setItem('bhs_paylink', v); toast(v ? 'Payment link saved' : 'Payment link cleared'); });
+function renderRoom() {
+  const el = $('room-info');
+  el.className = room ? 'show' : '';
+  $('room-open').textContent = room ? 'Live room is open' : 'Open live room';
+  $('room-chip').textContent = room && room.live ? 'Live room ' + room.code : '';
+  if (!room) return;
+  el.innerHTML = '';
+  el.append('Room code', Object.assign(document.createElement('b'), { textContent: room.live ? room.code : '.....' }), 'Viewers go here and send in a beat:', Object.assign(document.createElement('code'), { textContent: JOIN_URL + '?room=' + room.code }));
+  const cp = Object.assign(document.createElement('button'), { className: 'mini', textContent: 'Copy link' });
+  cp.addEventListener('click', () => { navigator.clipboard.writeText(JOIN_URL + '?room=' + room.code).then(() => toast('Join link copied')); });
+  el.append(cp);
+  for (const en of room.door) {
+    const row = document.createElement('div'); row.className = 'row door';
+    const yes = Object.assign(document.createElement('button'), { className: 'mini', textContent: 'Paid, let in' }), no = Object.assign(document.createElement('button'), { className: 'mini', textContent: 'Turn away' });
+    const out = () => { room.door.splice(room.door.indexOf(en), 1); renderRoom(); };
+    yes.addEventListener('click', async () => { out(); await letIn(en); renderBoard(); });
+    no.addEventListener('click', () => { out(); clips.delete(en.id); try { en.conn.send({ type: 'error', text: 'The studio could not find your payment. Pay first, then send again' }); } catch (e) { /* left */ } });
+    row.append(Object.assign(document.createElement('b'), { textContent: en.name }), Object.assign(document.createElement('span'), { textContent: en.title + (en.paidAs ? ' · paid as ' + en.paidAs : '') }), yes, no);
+    el.append(row);
+  }
+}
+// tell each viewer when they get a desk and what the verdict was
+function roomUpdates() {
+  if (!room) return;
+  for (const p of state.seats) if (p.sub && p.beat && room.conns.has(p.beat.clip) && !room.seated.has(p.beat.clip)) { room.seated.add(p.beat.clip); try { room.conns.get(p.beat.clip).send({ type: 'seated' }); } catch (e) { /* left */ } }
+  for (const r of state.board) if (r.clip && room.conns.has(r.clip) && !room.told.has(r.clip)) { room.told.add(r.clip); try { room.conns.get(r.clip).send({ type: 'result', result: r.result }); } catch (e) { /* left */ } }
+}
+$('room-open').addEventListener('click', openRoom);
 $('subs-import').addEventListener('click', () => $('subs-file').click());
 $('subs-file').addEventListener('change', (e) => { importBeats([...e.target.files]); e.target.value = ''; });
 $('subs-round').addEventListener('click', () => { if (!state.subs) toast('Import some viewer beats first', true); else { act('round', 0); setMode('play'); } });
@@ -958,7 +1039,7 @@ canvas.addEventListener('mousedown', (e) => {
   if (e.button === 0) { if (ballHeld) shoot(); else attack(); }
 });
 addEventListener('keydown', (e) => {
-  if (e.target.tagName === 'INPUT' && e.target.id !== 'talk-input') { if (e.key === 'Enter') $('tw-btn').click(); if (e.key !== 'Escape' && e.key !== 'Tab') return; }
+  if (e.target.tagName === 'INPUT' && e.target.id !== 'talk-input') { if (e.key === 'Enter' && e.target.id === 'tw-input') $('tw-btn').click(); if (e.key !== 'Escape' && e.key !== 'Tab') return; }
   const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
   if (mode === 'talk') {
     if (k === 'Enter') { e.preventDefault(); sendTalk($('talk-input').value); }
@@ -1118,6 +1199,7 @@ function onState() {
     else $('run-chip').textContent = `Album run  ${n} of ${run.goal}  ${Math.floor(left / 60000)}:${String(Math.floor(left / 1000) % 60).padStart(2, '0')}`;
   }
   if (!run) $('run-chip').textContent = '';
+  roomUpdates();
   $('goal-chip').textContent = `Goal ${state.goal.no}: ${state.goal.got} of ${state.goal.target} signed`;
   if (state.scene && state.scene.id !== lastScene) { lastScene = state.scene.id; if (!firstState) startScene(state.scene.level); }
   $('chat-chip').textContent = chatChannel ? (chatState === 'live' ? `Chat live: ${chatChannel}` + (state.queue.length ? `, ${state.queue.length} in the hiring line` : '') : 'Chat connecting') : '';
@@ -1413,6 +1495,6 @@ function frame(nowMs) {
   requestAnimationFrame(frame);
 }
 
-window.__game = { dbgEat(kind, t) { eat = null; pouch.visible = puff.visible = cup.visible = bag.visible = false; startEat(kind); eat.t = t; eat.dur = 1e9; eat.done = 99; }, dbgForm(v) { ballHeld = v === 0; formT = v === 0 ? 0 : 1 - v; hoopBall.visible = v === 0; }, dbgEnd() { eat = null; pouch.visible = puff.visible = cup.visible = bag.visible = false; ballHeld = false; formT = 0; hoopBall.visible = false; }, useSpot, SPOTS, get sitting() { return sitting; }, startScene, get cine() { return cine; }, get ballHeld() { return ballHeld; }, shoot, me, desks, rack, owned, equip, attack, get state() { return state; }, setMode, openViewer, act, get mode() { return mode; }, get target() { return target; }, get weapon() { return weapon; } };
+window.__game = { openRoom, get room() { return room; }, dbgEat(kind, t) { eat = null; pouch.visible = puff.visible = cup.visible = bag.visible = false; startEat(kind); eat.t = t; eat.dur = 1e9; eat.done = 99; }, dbgForm(v) { ballHeld = v === 0; formT = v === 0 ? 0 : 1 - v; hoopBall.visible = v === 0; }, dbgEnd() { eat = null; pouch.visible = puff.visible = cup.visible = bag.visible = false; ballHeld = false; formT = 0; hoopBall.visible = false; }, useSpot, SPOTS, get sitting() { return sitting; }, startScene, get cine() { return cine; }, get ballHeld() { return ballHeld; }, shoot, me, desks, rack, owned, equip, attack, get state() { return state; }, setMode, openViewer, act, get mode() { return mode; }, get target() { return target; }, get weapon() { return weapon; } };
 equip('fists');
 pull().then(() => { onState(); requestAnimationFrame(frame); });
