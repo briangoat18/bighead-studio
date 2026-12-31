@@ -121,7 +121,7 @@ function drawSign(d, p) {
     if (p.empty) { g.fillStyle = '#ff6a3d'; g.font = '800 60px Barlow Condensed, system-ui'; g.fillText('NOW HIRING', w / 2, h / 2); return; }
     g.fillStyle = '#fff'; g.font = '800 72px Barlow Condensed, system-ui'; g.fillText(p.name, w / 2, 64);
     g.fillStyle = p.status === 'reported' ? '#e9c46a' : '#c9c6cf'; g.font = '600 38px Barlow Condensed, system-ui';
-    g.fillText(p.status === 'reported' ? (p.sub ? 'Ready for review' : 'Beat ready for review') : p.status === 'waiting' ? 'Signed. Picking the next one' : p.tag, w / 2, 132);
+    g.fillText(p.status === 'reported' ? (p.sub ? 'Ready for review' : 'Beat ready for review') : p.status === 'waiting' ? (p.again ? 'One more chance' : 'Signed. Picking the next one') : p.tag, w / 2, 132);
   });
 }
 
@@ -188,7 +188,7 @@ function drawMonitor(d, p, t) {
     g.fillStyle = p.status === 'revising' ? '#ffffff' : '#e3131f'; g.fillRect(0, h - 26, w * p.progress, 26);
     if (!p.beat) {
       g.fillStyle = '#8e9ab8'; g.font = '600 20px Barlow Condensed, system-ui'; g.textAlign = 'center';
-      g.fillText('browsing drum kits' + '.'.repeat(1 + (Math.floor(t * 2) % 3)), w / 2, h / 2);
+      g.fillText((p.sub ? 'picking the next one' : 'browsing drum kits') + '.'.repeat(1 + (Math.floor(t * 2) % 3)), w / 2, h / 2);
     }
   });
 }
@@ -391,15 +391,22 @@ let viewAt = 0, viewVol = 1, seekDrag = false;
 // A fan can send a YouTube link in place of a file. The video plays in YouTube's own embedded player,
 // and the deck drives it with the player's message commands, so no outside script is loaded.
 const ytOf = (b) => b && typeof b.clip === 'string' && b.clip.startsWith('yt:') ? b.clip.split(':')[1] : '';
+const scLinks = new Map(); // SoundCloud links are too long for a clip id, so they are kept here
+const emOf = (b) => b && typeof b.clip === 'string' && /^(sp|sc):/.test(b.clip) ? b.clip.slice(0, 2) : '';
+function emSrc(b) {
+  if (emOf(b) === 'sp') return 'https://open.spotify.com/embed/' + b.clip.split(':')[1] + '?theme=0';
+  if (emOf(b) === 'sc' && scLinks.has(b.clip)) return 'https://w.soundcloud.com/player/?url=' + encodeURIComponent('https://soundcloud.com/' + scLinks.get(b.clip)) + '&auto_play=false&visual=true&hide_related=true&show_comments=false&show_teaser=false';
+  return '';
+}
 const yt = { id: '', key: '', time: 0, dur: 0, state: -1, err: 0 };
 const ytFrame = $('yt');
 function ytCmd(func, args = []) { if (yt.id && ytFrame.contentWindow) ytFrame.contentWindow.postMessage(JSON.stringify({ event: 'command', func, args }), 'https://www.youtube-nocookie.com'); }
 function ytSync(b) {
-  const id = ytOf(b), key = id ? b.id : '';
+  const id = ytOf(b), em = id ? '' : emSrc(b), key = id || em ? b.id : '';
   if (key === yt.key) return;
   yt.id = id; yt.key = key; yt.time = 0; yt.dur = 0; yt.state = -1; yt.err = 0;
-  $('rollbox').classList.toggle('video', !!id);
-  ytFrame.src = id ? 'https://www.youtube-nocookie.com/embed/' + id + '?enablejsapi=1&controls=0&rel=0&playsinline=1&fs=0&iv_load_policy=3&origin=' + encodeURIComponent(location.origin) : 'about:blank';
+  $('rollbox').classList.toggle('video', !!id || !!em); $('viewer').classList.toggle('embed', !!em);
+  ytFrame.src = em ? em : id ? 'https://www.youtube-nocookie.com/embed/' + id + '?enablejsapi=1&controls=0&rel=0&playsinline=1&fs=0&iv_load_policy=3&origin=' + encodeURIComponent(location.origin) : 'about:blank';
 }
 ytFrame.addEventListener('load', () => { if (yt.id) { ytFrame.contentWindow.postMessage(JSON.stringify({ event: 'listening', id: 1, channel: 'widget' }), 'https://www.youtube-nocookie.com'); ytCmd('setVolume', [Math.round(viewVol * 100)]); } });
 addEventListener('message', (e) => {
@@ -416,7 +423,7 @@ const deckOn = () => (yt.id ? yt.state === 1 || yt.state === 3 : viewPlayer.play
 const mmss = (s) => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
 function deckBeat() { const p = state && state.seats[viewSeat]; return p && !p.empty ? p : null; }
 function deckLen(b) { if (!b) return 0; if (ytOf(b)) return yt.dur; if (b.clip) { const buf = clips.get(b.clip); return buf ? buf.duration : b.seconds || 0; } return b.bars * 16 * (60 / b.bpm / 4); }
-function deckPlay() { const p = deckBeat(); if (!p || !p.beat) return; if (ytOf(p.beat)) { deskPlayer.stop(); ytCmd('playVideo'); return; } if (viewAt >= deckLen(p.beat) - 0.1) viewAt = 0; viewPlayer.ended = false; viewPlayer.play(p.beat, { layers: p.layers, volume: duck * viewVol, offset: p.beat.clip ? viewAt : 0, loop: !p.beat.clip }); renderViewer(); }
+function deckPlay() { const p = deckBeat(); if (!p || !p.beat || emOf(p.beat)) return; if (ytOf(p.beat)) { deskPlayer.stop(); ytCmd('playVideo'); return; } if (viewAt >= deckLen(p.beat) - 0.1) viewAt = 0; viewPlayer.ended = false; viewPlayer.play(p.beat, { layers: p.layers, volume: duck * viewVol, offset: p.beat.clip ? viewAt : 0, loop: !p.beat.clip }); renderViewer(); }
 function deckPause() { const p = deckBeat(); if (yt.id) { ytCmd('pauseVideo'); return; } if (viewPlayer.playing) viewAt = p && p.beat && p.beat.clip ? viewPlayer.time() : 0; viewPlayer.stop(); renderViewer(); }
 function deckToggle() { deckOn() ? deckPause() : deckPlay(); }
 function deckSeek(sec) { const p = deckBeat(); if (!p || !p.beat) return; if (yt.id) { yt.time = Math.max(0, Math.min((yt.dur || 1e5) - 1, sec)); ytCmd('seekTo', [yt.time, true]); return; } const on = viewPlayer.playing; viewAt = Math.max(0, Math.min(deckLen(p.beat) - 0.1, sec)); if (on) deckPlay(); }
@@ -468,7 +475,7 @@ function renderViewer() {
   st.textContent = ready ? 'Ready for review' : p.status === 'revising' ? 'Reworking it' : 'Still cooking';
   st.className = ready ? 'ready' : 'cooking';
   $('v-date').textContent = b ? new Date(b.madeAt).toLocaleString([], { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
-  const facts = ytOf(b) ? [['Type', 'YouTube video'], ['Sent in by', b.by]] : b && b.clip ? [['Type', 'Audio file'], ['Length', Math.floor((b.seconds || 0) / 60) + ':' + String((b.seconds || 0) % 60).padStart(2, '0')], ['Sent in by', b.by]] : b ? [['Tempo', b.bpm + ' BPM'], ['Key', b.key], ['Length', b.bars + ' bars'], ['Signed', p.shipped], ['Sent back', p.rejected]] : [['Signed', p.shipped], ['Sent back', p.rejected]];
+  const facts = ytOf(b) ? [['Type', 'YouTube video'], ['Sent in by', b.by]] : emOf(b) ? [['Type', emOf(b) === 'sp' ? 'Spotify link' : 'SoundCloud link'], ['Sent in by', b.by], ['Play', 'Use the player on the left']] : b && b.clip ? [['Type', 'Audio file'], ['Length', Math.floor((b.seconds || 0) / 60) + ':' + String((b.seconds || 0) % 60).padStart(2, '0')], ['Sent in by', b.by]] : b ? [['Tempo', b.bpm + ' BPM'], ['Key', b.key], ['Length', b.bars + ' bars'], ['Signed', p.shipped], ['Sent back', p.rejected]] : [['Signed', p.shipped], ['Sent back', p.rejected]];
   $('v-facts').innerHTML = ''; for (const [k, v] of facts) { $('v-facts').append(Object.assign(document.createElement('dt'), { textContent: k }), Object.assign(document.createElement('dd'), { textContent: v })); }
   $('v-morale').querySelector('i').style.width = p.morale + '%';
   $('v-morale').querySelector('i').style.background = p.morale < 35 ? 'var(--hot)' : 'var(--mint)';
@@ -476,12 +483,15 @@ function renderViewer() {
   const k = (key, label, cls = '') => `<span class="${cls}"><kbd>${key}</kbd>${label}</span>`;
   $('v-keys').innerHTML = confirmFire
     ? k('Y', 'Yes, fire ' + p.name, 'no') + k('N', 'Never mind')
+    : p.sub ? (emOf(b) ? '' : k('Space', deckOn() ? 'Pause' : 'Play', b ? '' : 'off') + k('← →', 'Skip 10 seconds')) + k('A', 'Sign, they keep the desk', ready ? 'go' : 'off') + k('B', 'One more chance, they send another', b ? '' : 'off') + k('R', 'Send them home', b ? '' : 'off') + k('X', 'Fire', 'no') + k('Hold V', 'Talk on the mic') + k('F', 'Type to them') + k('E', 'Back to the floor')
     : k('Space', deckOn() ? 'Pause' : 'Play', b ? '' : 'off') + (b && b.clip ? k('← →', 'Skip 10 seconds') : '') + k('A', 'Approve and sign', ready ? 'go' : 'off') + k('R', 'Send it back', b ? '' : 'off') +
       k('B', 'Scrap it, new beat') + k('Hold V', 'Talk on the mic') + k('F', 'Type notes') + k('X', 'Fire', 'no') + k('L', 'Play it for the floor', b ? '' : 'off') + k('G', 'Save MIDI', b ? '' : 'off') + k('W', 'Save WAV', b ? '' : 'off') + k('T', 'Save full song', b ? '' : 'off') + k('E', 'Back to the floor');
   // the three calls as buttons, for clicking on stream; the keys still work
   const press = (key, cls, label, off) => `<button class="${cls}" data-key="${key}"${off ? ' disabled' : ''}>${label}<kbd>${key.toUpperCase()}</kbd></button>`;
   $('v-acts').innerHTML = confirmFire ? press('y', 'red', 'Yes, fire ' + esc(p.name)) + press('n', 'ghost', 'Never mind') + '<span></span>'
+    : p.sub ? press('a', 'ok', 'Sign', !ready) + press('b', 'ghost', 'One more', !b) + press('r', 'ghost', 'Send home', !b) + press('x', 'red', 'Fire')
     : press('a', 'ok', 'Sign', !ready) + press('r', 'ghost', 'Send back', !b) + press('x', 'red', 'Fire');
+  $('v-acts').classList.toggle('four', !!p.sub && !confirmFire);
   const vl = voteLine();
   $('v-chat').textContent = chatState === 'live' ? `Chat votes (type !sign or !fire):  SIGN ${vl.a}   FIRE ${vl.b}` : '';
   if (b && viewPlayer.playing && viewPlayer.key !== b.id + ':' + p.layers) { viewAt = 0; deckPlay(); }
@@ -579,8 +589,11 @@ async function openRoom() {
         const clipId = 'clip' + Date.now().toString(36) + Math.floor(Math.random() * 1e4);
         try {
           const vid = /^[A-Za-z0-9_-]{11}$/.test(String(m.yt || '')) ? String(m.yt) : '';
-          const id = vid ? 'yt:' + vid + ':' + Math.floor(Math.random() * 1e6).toString(36) : clipId; // a YouTube link carries no file
-          const buf = vid ? { duration: 0 } : await loadClip(id, new Blob(parts, { type: m.mime || 'audio/mpeg' }));
+          const rnd = Math.floor(Math.random() * 1e6).toString(36), lk = String(m.link || '');
+          const sp = !vid && /^sp:(track|album|episode)\/[A-Za-z0-9]{22}$/.test(lk) ? lk : '', sc = !vid && !sp && /^sc:[A-Za-z0-9_-]{1,60}\/(sets\/)?[A-Za-z0-9_-]{1,120}$/.test(lk) ? lk.slice(3) : '';
+          const id = vid ? 'yt:' + vid + ':' + rnd : sp ? sp + ':' + rnd.slice(0, 4) : sc ? 'sc:' + rnd + Date.now().toString(36) : clipId; // a link carries no file
+          if (sc) scLinks.set(id, sc);
+          const buf = vid || sp || sc ? { duration: 0 } : await loadClip(id, new Blob(parts, { type: m.mime || 'audio/mpeg' }));
           let known = null;
           if (acct.API) { // every seat belongs to a signed in account; the server says who they are and where they stand
             const r = await acct.call('GET', '/api/rooms/' + room.code + '/entries');
@@ -672,7 +685,7 @@ let feedAt = 0;
 function roomFeed(nowMs) {
   if (!room || !room.byPid.size || nowMs - feedAt < 110) return;
   feedAt = nowMs;
-  const s = state.seats.map((p) => (p.empty ? 0 : [p.name, p.look, p.sub ? 1 : 0, p.status, p.line || '', p.lineAt || 0]));
+  const s = state.seats.map((p) => (p.empty ? 0 : [p.name, p.look, p.sub ? 1 : 0, p.again && p.status === 'waiting' ? 'again' : p.status, p.line || '', p.lineAt || 0]));
   for (const [pid, c] of room.byPid) {
     const mine = state.seats.findIndex((p) => p.id === pid);
     if (mine < 0) { room.byPid.delete(pid); continue; }
@@ -1286,9 +1299,10 @@ addEventListener('keydown', (e) => {
     else if (k === 'ArrowRight' && b) deckSeek(deckNow() + 10);
     else if (k === 'a' && p.status === 'reported') { sfx('approve'); toast('Signed: ' + b.title); closeViewer(); act('approve', p.id); }
     else if (k === 'a') toast('Not finished yet');
-    else if (k === 'r' && b) { sfx('reject'); toast('Sent back', true); closeViewer(); act('reject', p.id); }
+    else if (k === 'r' && b) { sfx('reject'); toast(p.sub ? 'Sent home' : 'Sent back', true); closeViewer(); act('reject', p.id); }
+    else if (k === 'b' && p.sub) { if (b) { sfx('ready'); toast(p.name + ' gets one more chance'); closeViewer(); act('scrap', p.id); } }
     else if (k === 'b') { sfx('reject'); toast(p.name + ' is starting a new beat'); closeViewer(); act('scrap', p.id); }
-    else if (k === 'l' && ytOf(b)) toast('A video plays on this screen only');
+    else if (k === 'l' && (ytOf(b) || emOf(b))) toast('A link plays on this screen only');
     else if (k === 'l' && b) { viewSeat = -1; setMode('play'); viewPlayer.play(b, { layers: 4, volume: 1 }); showcaseUntil = performance.now() + 13000; toast('Playing it for the whole floor'); act('showcase', p.id); }
     else if (k === 't' && b) saveSong(b);
     else if (k === 'f') openTalk(p, 'viewer');
@@ -1324,6 +1338,7 @@ addEventListener('keydown', (e) => {
   if (k === 'e' && rackTarget && !(p && !p.empty)) { owned.add(rackTarget.key); equip(rackTarget.key); sfx('pickup'); toast(WEAPONS[rackTarget.key].name + ' equipped'); return; }
   if (!p || p.empty) return;
   if (k === 'e') openViewer(target.i);
+  else if (k === 'b' && p.sub) { if (p.beat) { sfx('ready'); toast(p.name + ' gets one more chance'); act('scrap', p.id); } else toast(p.name + ' is already picking another one'); }
   else if (k === 'b') { sfx('reject'); toast(p.name + ' is starting a new beat'); act('scrap', p.id); }
   else if (k === 'f') openTalk(p, 'play');
   else if (k === 'x') confirmFire = { id: p.id, until: performance.now() + 5000 };
@@ -1399,9 +1414,11 @@ function onState() {
   $('chat-chip').textContent = chatChannel ? (chatState === 'live' ? `Chat live: ${chatChannel}` + (state.queue.length ? `, ${state.queue.length} in the hiring line` : '') : 'Chat connecting') : '';
   firstState = false;
   const s = state.stats;
-  $('stats').innerHTML = `<span class="cash"><b>${cash(state.money)}</b></span><span><b>${s.shipped}</b>signed</span><span><b>${s.rejected}</b>sent back</span><span><b>${s.fired}</b>fired</span><span><b>${s.crashouts || 0}</b>crash outs</span><span><b>${s.quits}</b>quit</span><span><b>${s.slaps}</b>slaps</span>`;
+  document.body.classList.toggle('fanmode', !!state.fan);
+  if (state.fan) $('stats').innerHTML = `<span><b>${s.shipped}</b>signed</span><span><b>${s.fired}</b>fired</span><span><b>${s.rejected}</b>sent home</span><span><b>${state.subs || 0}</b>in line</span><span><b>${s.slaps}</b>slaps</span>`;
+  else $('stats').innerHTML = `<span class="cash"><b>${cash(state.money)}</b></span><span><b>${s.shipped}</b>signed</span><span><b>${s.rejected}</b>sent back</span><span><b>${s.fired}</b>fired</span><span><b>${s.crashouts || 0}</b>crash outs</span><span><b>${s.quits}</b>quit</span><span><b>${s.slaps}</b>slaps</span>`;
   const chip = $('brain-chip');
-  chip.textContent = state.ai ? 'AI producers live' : 'Backup generator'; chip.className = state.ai ? 'live' : 'backup';
+  chip.textContent = state.fan ? 'Live session' : state.ai ? 'AI producers live' : 'Backup generator'; chip.className = state.fan || state.ai ? 'live' : 'backup';
   const waiting = state.seats.filter((p) => p.status === 'reported').length;
   $('waiting').textContent = waiting ? waiting + (state.fan ? (waiting === 1 ? ' submission is' : ' submissions are') : (waiting === 1 ? ' beat is' : ' beats are')) + ' waiting for you' : '';
   $('start-fine').textContent = state.ai
@@ -1580,7 +1597,7 @@ function frame(nowMs) {
     const key = tp.id + tp.status + tp.stageName + weapon + (target.away ? 'a' : '');
     if (pr.dataset.key !== key || !pr.classList.contains('show')) {
       pr.dataset.key = key; pr.className = 'show' + (WEAPONS[weapon].lethal ? ' danger' : '');
-      pr.innerHTML = `<div class="who"></div><div class="acts"><span><kbd>E</kbd>Inspect</span><span><kbd>Hold V</kbd>Talk</span><span><kbd>B</kbd>New beat</span><span><kbd>Click</kbd>${WEAPONS[weapon].verb}</span><span><kbd>X</kbd>Fire</span>${target.away ? '<span><kbd>R</kbd>Back to work</span>' : ''}</div>`;
+      pr.innerHTML = `<div class="who"></div><div class="acts"><span><kbd>E</kbd>${tp.sub ? 'Review' : 'Inspect'}</span><span><kbd>Hold V</kbd>Talk</span><span><kbd>B</kbd>${tp.sub ? 'One more chance' : 'New beat'}</span><span><kbd>Click</kbd>${WEAPONS[weapon].verb}</span><span><kbd>X</kbd>Fire</span>${target.away ? '<span><kbd>R</kbd>Back to work</span>' : ''}</div>`;
       pr.firstChild.append(tp.name, Object.assign(document.createElement('i'), { textContent: '/' }), tp.tag, Object.assign(document.createElement('i'), { textContent: '\u00b7' }),
         Object.assign(document.createElement('em'), { textContent: tp.status === 'reported' ? (tp.sub ? 'Ready for review' : 'Beat ready for review') : tp.stageName, style: tp.status === 'reported' ? 'color:var(--gold)' : 'color:var(--mint)' }));
     }
@@ -1629,7 +1646,7 @@ function frame(nowMs) {
       a.pivot.position.x = threatened ? Math.sin(t * 46) * 0.007 : 0;
       a.pivot.position.y = 0.62 + Math.abs(Math.sin(ph / 2)) * 0.012;
       const speed = p.rush ? 34 : 13;
-      a.arms[0].rotation.x = ready ? 0.5 : Math.sin(t * speed) * 0.05;
+      a.arms[0].rotation.x = ready ? -0.55 : Math.sin(t * speed) * 0.05; // resting forward on the lap, never behind the chair
       a.arms[1].rotation.x = ready ? -1.9 + Math.sin(t * 7) * 0.25 : Math.sin(t * speed + 2) * 0.05; // waves you over when ready
       // fingers and forearms do the typing, the torso leans in and breathes, and now and then they stretch
       const cyc = (t * 0.07 + d.i * 0.37) % 1, stretch = !ready && !threatened && !p.rush ? sstep(0.9, 0.93, cyc) * (1 - sstep(0.97, 1, cyc)) : 0;
@@ -1683,7 +1700,7 @@ function frame(nowMs) {
 
   if (mode === 'viewer' && state) {
     const p = state.seats[viewSeat];
-    if (p && !p.empty && ytOf(p.beat)) { /* the video itself is on screen */ }
+    if (p && !p.empty && (ytOf(p.beat) || emOf(p.beat))) { /* the video itself is on screen */ }
     else if (p && !p.empty && p.beat && p.beat.clip) drawWave(rollCtx, 1100, 600, p.beat, deckLen(p.beat) ? deckNow() / deckLen(p.beat) : 0);
     else if (p && !p.empty) drawRoll(rollCtx, 1100, 600, p.beat, p.layers, viewPlayer.playing ? viewPlayer.position() : null);
     deckFrame();

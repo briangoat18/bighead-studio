@@ -111,7 +111,7 @@ export class Studio {
   // A viewer who sent in their own beat takes the desk, beat already finished and waiting.
   hireSub(seat, sb) {
     const p = {
-      viewer: true, sub: true, rival: '', history: [], id: this.s.nextId++, seat, name: sb.name, style: 'trap', tag: 'Viewer beat',
+      viewer: true, sub: true, rival: '', history: [], id: this.s.nextId++, seat, name: sb.name, style: 'trap', tag: 'Viewer',
       quirk: 'A viewer of the stream who sent in their own beat and badly wants the boss to sign it. Nervous, hopeful, a little cocky.', skill: 0.5,
       look: Math.floor(Math.random() * 1e6), morale: 70, shipped: 0, rejected: 0, beatNo: 1, status: 'reported', ready: true,
       stage: 0, line: '', lineAt: 0, chat: [], brain: 'viewer', job: 1,
@@ -119,7 +119,7 @@ export class Studio {
     const row = '.'.repeat(64);
     p.beat = { id: 'sub_' + p.id, title: sb.title, bpm: 120, key: 'audio file', swing: 0, bars: 4, clip: sb.clip, seconds: sb.seconds,
       drums: { kick: row, snare: row, clap: row, hat: row, openhat: row, perc: row, cowbell: row }, bass: [], melody: { sound: 'bell', notes: [] }, chords: { sound: 'pad', notes: [] },
-      note: 'Sent in by ' + sb.name + '. Their own beat, made outside the building.', by: sb.name, style: 'Viewer beat', madeAt: Date.now(), brain: 'viewer' };
+      note: 'Sent in by ' + sb.name + '. Their own work, made outside the building.', by: sb.name, style: 'Viewer submission', madeAt: Date.now(), brain: 'viewer' };
     this.s.seats[seat] = p;
     this.speak(p, ['Boss, I sent this in myself. Please listen.', 'This is my best one. Be honest.', 'I made this in my bedroom. It is a hit.', 'Thank you for the chance. Press play.'][Math.floor(Math.random() * 4)]);
     this.event('hired', p, p.line);
@@ -149,7 +149,7 @@ export class Studio {
   }
 
   startBeat(p, mode, feedback = '') {
-    if (p.sub) { if (p.beat) { p.lastClip = p.beat.clip; p.lastTitle = p.beat.title; } p.beat = null; p.status = 'waiting'; p.ready = false; return; } // a signed viewer keeps the desk and can send another beat
+    if (p.sub) { if (p.beat) { p.lastClip = p.beat.clip; p.lastTitle = p.beat.title; } p.beat = null; p.status = 'waiting'; p.ready = false; p.again = false; return; } // a signed viewer keeps the desk and can send another beat
     const prev = p.beat;
     const job = ++p.job || (p.job = 1);
     p.status = mode === 'revise' ? 'revising' : 'working';
@@ -418,7 +418,14 @@ export class Studio {
     }
     const p = this.find(id);
     if (!p) return { ok: false };
-    if (p.sub && (type === 'reject' || type === 'scrap')) {
+    if (p.sub && type === 'scrap') { // second chance: the boss is not sold yet, so the fan keeps the desk and sends another one
+      if (p.beat) { p.lastClip = p.beat.clip; p.lastTitle = p.beat.title; }
+      p.beat = null; p.status = 'waiting'; p.ready = false; p.again = true;
+      this.speak(p, ['Say less. I have a better one.', 'Okay okay, one more. Hold on.', 'Bet. This next one is it.'][Math.floor(Math.random() * 3)]);
+      this.event('reply', p, p.line); this.changed();
+      return { ok: true };
+    }
+    if (p.sub && type === 'reject') {
       this.s.stats.rejected++; this.score(p, 'sent home');
       this.leave(p, 'fired', ['Wait, play it one more time!', 'You did not even get to the drop.', 'Fair. I will be back with a better one.', 'My mom said it was good.'][Math.floor(Math.random() * 4)]);
       this.s.seats[p.seat].hireAt = Date.now() + 3000;
@@ -435,10 +442,10 @@ export class Studio {
     if (type === 'resubmit') {
       if (!p.sub || p.status !== 'waiting' || !payload.clip) return { ok: false };
       const row = '.'.repeat(64), title = clean(String(payload.title || '').slice(0, 40)) || 'Untitled';
-      p.beatNo++; p.status = 'reported'; p.ready = true;
+      p.beatNo++; p.status = 'reported'; p.ready = true; p.again = false;
       p.beat = { id: 'sub_' + p.id + '_' + p.beatNo, title, bpm: 120, key: 'audio file', swing: 0, bars: 4, clip: String(payload.clip).slice(0, 40), seconds: Number(payload.seconds) || 0,
         drums: { kick: row, snare: row, clap: row, hat: row, openhat: row, perc: row, cowbell: row }, bass: [], melody: { sound: 'bell', notes: [] }, chords: { sound: 'pad', notes: [] },
-        note: 'Sent in by ' + p.name + '. Beat number ' + p.beatNo + ' from this seat.', by: p.name, style: 'Viewer beat', madeAt: Date.now(), brain: 'viewer' };
+        note: 'Sent in by ' + p.name + '. Submission ' + p.beatNo + ' from this seat.', by: p.name, style: 'Viewer submission', madeAt: Date.now(), brain: 'viewer' };
       this.speak(p, 'Got another one for you, boss.'); this.event('ready', p, p.line); this.changed();
       return { ok: true };
     }
@@ -552,8 +559,8 @@ export class Studio {
           progress = done + STAGE_SHARE[p.stage] * Math.min(1, Math.max(0, 1 - (p.stageEndsAt - now) / span));
         }
         return {
-          seat: i, id: p.id, name: p.name, viewer: !!p.viewer, sub: !!p.sub, rival: p.rival || '', tag: p.tag, style: p.style, look: p.look, status: p.status, stage: p.stage,
-          stageName: working ? STAGES[p.stage] : p.status === 'waiting' ? 'Picking their next beat' : 'Ready for review', progress, morale: p.morale, shipped: p.shipped,
+          seat: i, id: p.id, name: p.name, viewer: !!p.viewer, sub: !!p.sub, again: !!p.again, rival: p.rival || '', tag: p.tag, style: p.style, look: p.look, status: p.status, stage: p.stage,
+          stageName: working ? STAGES[p.stage] : p.status === 'waiting' ? (p.sub ? (p.again ? 'One more chance. Picking another' : 'Signed. Picking the next one') : 'Picking their next beat') : 'Ready for review', progress, morale: p.morale, shipped: p.shipped,
           rejected: p.rejected, beatNo: p.beatNo, line: p.line, lineAt: p.lineAt, brain: p.brain, rush: !!p.rush,
           // while working you only hear the layers that are "done" so far
           layers: working ? (p.ready ? p.stage : 0) : 4,
