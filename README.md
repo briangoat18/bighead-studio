@@ -1,4 +1,4 @@
-# Beat Office
+# Bighead Studio
 
 You are the CEO of a record label. Eight producers sit at their desks making
 beats. Walk the floor in first person, listen in, sign the hits, send back the
@@ -32,7 +32,7 @@ your own Claude login. Nothing to configure.
 
 1. Install Claude Code: https://claude.com/claude-code
 2. Open a terminal, type `claude` once and log in.
-3. Start Beat Office. The top right corner says "Claude agents live".
+3. Start Bighead Studio. The top right corner says "Claude agents live".
 
 If Claude Code is not there, the studio still works. It falls back to a built
 in beat generator and canned replies, and the corner says "Backup generator".

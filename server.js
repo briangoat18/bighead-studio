@@ -1,4 +1,4 @@
-// Beat Office server. Start it with:  node server.js
+// Bighead Studio server. Start it with:  node server.js
 // No installs needed. If Claude Code is installed and logged in on this
 // computer the producers are real Claude agents. If not, they fall back to
 // the built in beat generator so the studio always works.
