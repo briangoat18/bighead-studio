@@ -20,7 +20,10 @@ const LABEL = (localStorage.getItem('beatoffice_label') || 'BIGHEAD MUSIC GROUP'
 if (LABEL === 'BIGHEAD MUSIC GROUP') document.body.classList.add('bmg');
 $('label-name').textContent = LABEL;
 $('start-title').textContent = LABEL;
-document.title = LABEL + ' | Bighead Studio';
+document.title = 'Bighead Studio';
+// phones get a landing page: the 3D game needs a keyboard and mouse, but sending a beat does not
+if (matchMedia('(pointer: coarse)').matches && Math.min(innerWidth, innerHeight) < 820 && !sessionStorage.getItem('bhs_desktop')) document.body.classList.add('phone');
+$('phone-skip').addEventListener('click', () => { sessionStorage.setItem('bhs_desktop', '1'); document.body.classList.remove('phone'); });
 
 // ---------- studio connection (server, or in browser if there is no server) ----------
 let local = null;
