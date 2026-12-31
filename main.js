@@ -121,7 +121,7 @@ function drawSign(d, p) {
     if (p.empty) { g.fillStyle = '#ff6a3d'; g.font = '800 60px Barlow Condensed, system-ui'; g.fillText('NOW HIRING', w / 2, h / 2); return; }
     g.fillStyle = '#fff'; g.font = '800 72px Barlow Condensed, system-ui'; g.fillText(p.name, w / 2, 64);
     g.fillStyle = p.status === 'reported' ? '#e9c46a' : '#c9c6cf'; g.font = '600 38px Barlow Condensed, system-ui';
-    g.fillText(p.status === 'reported' ? 'Beat ready for review' : p.status === 'waiting' ? 'Signed. Picking the next one' : p.tag, w / 2, 132);
+    g.fillText(p.status === 'reported' ? (p.sub ? 'Ready for review' : 'Beat ready for review') : p.status === 'waiting' ? 'Signed. Picking the next one' : p.tag, w / 2, 132);
   });
 }
 
@@ -221,6 +221,8 @@ const shotMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xff4fa3).m
 // ---------- player ----------
 const me = { x: -22.6, z: 0, yaw: -Math.PI / 2, pitch: 0, bob: 0, swing: -1, swingHit: false, walked: 0, shake: 0, recoil: 0 };
 const keys = {};
+const TOUCH = matchMedia('(pointer: coarse)').matches || /[?&]touch=1/.test(location.search); // phones and tablets get on screen controls
+const stick = { f: 0, st: 0 };
 let mode = 'start'; // start, play, viewer, talk, board
 let locked = false, everLocked = false;
 let target = null;      // desk the boss is looking at up close
@@ -274,7 +276,8 @@ function setMode(m) {
   if (m !== 'viewer') { if (m === 'talk') ytCmd('pauseVideo'); else ytSync(null); }
   show('start', m === 'start'); show('viewer', m === 'viewer'); show('talk', m === 'talk'); show('board', m === 'board'); show('arcade', m === 'arcade'); show('shop', m === 'shop'); show('call', m === 'call'); show('card', m === 'card'); show('cine', m === 'scene');
   $('crosshair').style.display = m === 'play' ? 'block' : 'none';
-  if (m === 'play') { const p = canvas.requestPointerLock && canvas.requestPointerLock(); if (p && p.catch) p.catch(() => {}); }
+  document.body.dataset.mode = m;
+  if (m === 'play' && !TOUCH) { const p = canvas.requestPointerLock && canvas.requestPointerLock(); if (p && p.catch) p.catch(() => {}); }
   else if (document.pointerLockElement) document.exitPointerLock();
   for (const k in keys) keys[k] = false;
 }
@@ -456,11 +459,11 @@ function renderViewer() {
   if (!p || p.empty || p.id !== viewId) { closeViewer(); return; }
   const b = p.beat, ready = p.status === 'reported';
   ytSync(b);
-  $('v-crumb').innerHTML = ''; $('v-crumb').append(p.name, Object.assign(document.createElement('i'), { textContent: '/' }), ready ? 'Beat ready for review' : p.stageName);
+  $('v-crumb').innerHTML = ''; $('v-crumb').append(p.name, Object.assign(document.createElement('i'), { textContent: '/' }), ready ? (p.sub ? 'Ready for review' : 'Beat ready for review') : p.stageName);
   $('v-live').textContent = p.brain === 'claude' ? 'CLAUDE AGENT' : p.sub ? 'VIEWER SUBMISSION' : 'BACKUP GENERATOR';
   $('v-tag').textContent = p.tag;
   $('v-title').textContent = b ? b.title : 'Nothing on the screen yet';
-  $('v-sub').textContent = 'Beat ' + p.beatNo + ' by ' + p.name;
+  $('v-sub').textContent = (p.sub ? 'Submission ' : 'Beat ') + p.beatNo + ' by ' + p.name;
   const st = $('v-status');
   st.textContent = ready ? 'Ready for review' : p.status === 'revising' ? 'Reworking it' : 'Still cooking';
   st.className = ready ? 'ready' : 'cooking';
@@ -533,7 +536,7 @@ async function importBeats(files) {
     try { const buf = await loadClip(id, f); await act('submit', 0, { name, title, clip: id, seconds: Math.round(buf.duration) }); n++; }
     catch (e) { toast('Could not read ' + f.name, true); }
   }
-  if (n) { toast(n + (n === 1 ? ' viewer beat' : ' viewer beats') + ' in line. They take the next open desks'); sfx('hired'); }
+  if (n) { toast(n + (n === 1 ? ' viewer submission' : ' viewer submissions') + ' in line. They take the next open desks'); sfx('hired'); }
   if (mode === 'board') renderBoard();
 }
 // Live room: viewers open the join page, type the room code, and their file comes straight here, browser to browser.
@@ -588,7 +591,7 @@ async function openRoom() {
           const pid = pidOf(conn);
           if (pid != null) { // already at a desk: this is their next beat, no door, no line
             await act('resubmit', pid, { title: String(m.title || 'Untitled'), clip: id, seconds: Math.round(buf.duration) });
-            room.conns.set(id, conn); toast(clean(String(m.name || 'A viewer').slice(0, 20)) + ' sent another beat'); sfx('ready'); parts = []; return;
+            room.conns.set(id, conn); toast(clean(String(m.name || 'A viewer').slice(0, 20)) + ' sent another submission'); sfx('ready'); parts = []; return;
           }
           const entry = { id, conn, name: clean(String(m.name || 'Viewer').slice(0, 20)), title: clean(String(m.title || 'Untitled').slice(0, 40)), paidAs: clean(String(m.paidAs || '').slice(0, 40)), seconds: Math.round(buf.duration) };
           if (known ? known.status === 'door' : doorCfg().price > 0) { // paid seats: they wait at the door until someone checks the payment
@@ -640,7 +643,7 @@ function renderRoom() {
   $('room-chip').textContent = (state.fan ? 'Fan mode' : '') + (room && room.live ? (state.fan ? ' · ' : 'Live room ') + room.code : '');
   if (!room) return;
   el.innerHTML = '';
-  el.append('Room code', Object.assign(document.createElement('b'), { textContent: room.live ? room.code : '.....' }), 'Viewers go here and send in a beat:', Object.assign(document.createElement('code'), { textContent: JOIN_URL + '?room=' + room.code }));
+  el.append('Room code', Object.assign(document.createElement('b'), { textContent: room.live ? room.code : '.....' }), 'Viewers go here and send in a song or beat:', Object.assign(document.createElement('code'), { textContent: JOIN_URL + '?room=' + room.code }));
   const cp = Object.assign(document.createElement('button'), { className: 'mini', textContent: 'Copy link' });
   cp.addEventListener('click', () => { navigator.clipboard.writeText(JOIN_URL + '?room=' + room.code).then(() => toast('Join link copied')); });
   el.append(cp);
@@ -1222,7 +1225,7 @@ function fire(p) {
 
 // ---------- input ----------
 canvas.addEventListener('mousedown', (e) => {
-  if (mode !== 'play') return;
+  if (mode !== 'play' || TOUCH) return;
   if (!locked) { setMode('play'); return; }
   if (e.button === 0) { if (ballHeld) shoot(); else attack(); }
 });
@@ -1400,7 +1403,7 @@ function onState() {
   const chip = $('brain-chip');
   chip.textContent = state.ai ? 'Claude agents live' : 'Backup generator'; chip.className = state.ai ? 'live' : 'backup';
   const waiting = state.seats.filter((p) => p.status === 'reported').length;
-  $('waiting').textContent = waiting ? waiting + (waiting === 1 ? ' beat is' : ' beats are') + ' waiting for you' : '';
+  $('waiting').textContent = waiting ? waiting + (state.fan ? (waiting === 1 ? ' submission is' : ' submissions are') : (waiting === 1 ? ' beat is' : ' beats are')) + ' waiting for you' : '';
   $('start-fine').textContent = state.ai
     ? 'Producers are real Claude agents. They write every note and they answer back when you talk to them.'
     : 'Running on the built in beat generator. Start it with Claude Code installed to get real AI producers who answer back.';
@@ -1432,8 +1435,8 @@ function frame(nowMs) {
   if (mode === 'play') {
     if (keys.ArrowLeft) me.yaw += dt * 2.2;
     if (keys.ArrowRight) me.yaw -= dt * 2.2;
-    const f = (keys.w || keys.ArrowUp ? 1 : 0) - (keys.s || keys.ArrowDown ? 1 : 0);
-    const st = (keys.d ? 1 : 0) - (keys.a ? 1 : 0);
+    const f = stick.f || (keys.w || keys.ArrowUp ? 1 : 0) - (keys.s || keys.ArrowDown ? 1 : 0);
+    const st = stick.st || (keys.d ? 1 : 0) - (keys.a ? 1 : 0);
     if ((f || st) && sitting) standUp();
     if (f || st) {
       const sp = (keys.Shift ? 6.8 : 3.8) * (1 + Math.min(zyns, 2) * 0.1) * dt / Math.hypot(f, st);
@@ -1579,7 +1582,7 @@ function frame(nowMs) {
       pr.dataset.key = key; pr.className = 'show' + (WEAPONS[weapon].lethal ? ' danger' : '');
       pr.innerHTML = `<div class="who"></div><div class="acts"><span><kbd>E</kbd>Inspect</span><span><kbd>Hold V</kbd>Talk</span><span><kbd>B</kbd>New beat</span><span><kbd>Click</kbd>${WEAPONS[weapon].verb}</span><span><kbd>X</kbd>Fire</span>${target.away ? '<span><kbd>R</kbd>Back to work</span>' : ''}</div>`;
       pr.firstChild.append(tp.name, Object.assign(document.createElement('i'), { textContent: '/' }), tp.tag, Object.assign(document.createElement('i'), { textContent: '\u00b7' }),
-        Object.assign(document.createElement('em'), { textContent: tp.status === 'reported' ? 'Beat ready for review' : tp.stageName, style: tp.status === 'reported' ? 'color:var(--gold)' : 'color:var(--mint)' }));
+        Object.assign(document.createElement('em'), { textContent: tp.status === 'reported' ? (tp.sub ? 'Ready for review' : 'Beat ready for review') : tp.stageName, style: tp.status === 'reported' ? 'color:var(--gold)' : 'color:var(--mint)' }));
     }
   } else if (mode === 'play' && zynTarget) {
     const key = zynTarget.key + zyns;
@@ -1692,3 +1695,63 @@ function frame(nowMs) {
 window.__game = { setFan, openRoom, get room() { return room; }, dbgEat(kind, t) { eat = null; pouch.visible = puff.visible = cup.visible = bag.visible = false; startEat(kind); eat.t = t; eat.dur = 1e9; eat.done = 99; }, dbgForm(v) { ballHeld = v === 0; formT = v === 0 ? 0 : 1 - v; hoopBall.visible = v === 0; }, dbgEnd() { eat = null; pouch.visible = puff.visible = cup.visible = bag.visible = false; ballHeld = false; formT = 0; hoopBall.visible = false; }, useSpot, SPOTS, get sitting() { return sitting; }, startScene, get cine() { return cine; }, get ballHeld() { return ballHeld; }, shoot, me, desks, rack, owned, equip, attack, get state() { return state; }, setMode, openViewer, act, get mode() { return mode; }, get target() { return target; }, get weapon() { return weapon; } };
 equip('fists');
 pull().then(() => { onState(); requestAnimationFrame(frame); });
+
+// ---------- touch controls (phones and tablets) ----------
+// Left thumb is a move stick, right thumb drags to look, and a few buttons stand in for the keys.
+if (TOUCH) {
+  document.body.classList.add('touch');
+  if (!localStorage.getItem('beatoffice_gfx')) setQuality('fast');
+  const press = (key) => window.dispatchEvent(new KeyboardEvent('keydown', { key }));
+  const ui = document.createElement('div'); ui.id = 'touch';
+  ui.innerHTML = '<div id="t-stick"><i></i></div>'
+    + '<div id="t-top"><button data-k="Tab">MENU</button><button data-k="wpn">WEAPON</button><button data-k="mic">HOLD TO TALK</button></div>'
+    + '<div id="t-pad"><button data-k="x" class="t-fire">FIRE</button><button data-k="f">TYPE</button><button data-k="e" class="t-use">USE</button><button data-k=" " class="t-hit">HIT</button></div>'
+    + '<button id="t-close">CLOSE</button>';
+  document.body.appendChild(ui);
+  const fireBtn = ui.querySelector('.t-fire');
+  setInterval(() => { const sure = !!confirmFire && mode === 'play'; fireBtn.classList.toggle('sure', sure); fireBtn.textContent = sure ? 'SURE?' : 'FIRE'; }, 200);
+  ui.addEventListener('touchstart', (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    e.preventDefault(); audio();
+    const k = b.dataset.k;
+    if (b.id === 't-close') press(mode === 'board' ? 'Tab' : 'Escape');
+    else if (k === 'mic') { startVoice(); b.classList.add('on'); }
+    else if (k === 'wpn') { const list = ['fists', ...Object.keys(WEAPONS).filter((w) => w !== 'fists' && owned.has(w))]; equip(list[(list.indexOf(weapon) + 1) % list.length]); if (list.length < 2) toast('Grab a weapon off the wall first'); }
+    else if (k === 'x' && confirmFire) press('y');
+    else press(k);
+  }, { passive: false });
+  ui.addEventListener('touchend', (e) => { const b = e.target.closest('button'); if (b && b.dataset.k === 'mic') { stopVoice(); b.classList.remove('on'); } });
+  // the move stick and look drag live on the 3D view itself
+  const knob = $('t-stick'), dot = knob.firstChild;
+  let moveId = null, lookId = null, mx = 0, my = 0, lx = 0, ly = 0;
+  canvas.addEventListener('touchstart', (e) => {
+    e.preventDefault(); if (mode !== 'play') return;
+    for (const t of e.changedTouches) {
+      if (moveId === null && t.clientX < innerWidth * 0.45) { moveId = t.identifier; mx = t.clientX; my = t.clientY; knob.style.left = mx + 'px'; knob.style.top = my + 'px'; knob.classList.add('on'); dot.style.transform = ''; }
+      else if (lookId === null) { lookId = t.identifier; lx = t.clientX; ly = t.clientY; }
+    }
+  }, { passive: false });
+  canvas.addEventListener('touchmove', (e) => {
+    e.preventDefault();
+    for (const t of e.changedTouches) {
+      if (t.identifier === moveId) {
+        let dx = t.clientX - mx, dy = t.clientY - my; const d = Math.hypot(dx, dy), R = 52;
+        if (d > R) { dx *= R / d; dy *= R / d; }
+        dot.style.transform = `translate(${dx}px, ${dy}px)`;
+        stick.st = Math.abs(dx) > 9 ? dx / R : 0; stick.f = Math.abs(dy) > 9 ? -dy / R : 0;
+        keys.Shift = d > R * 1.6; // push well past the ring to run
+      } else if (t.identifier === lookId && mode === 'play') {
+        me.yaw -= (t.clientX - lx) * 0.0052; me.pitch = clamp(me.pitch - (t.clientY - ly) * 0.0052, -1.25, 1.25);
+        lx = t.clientX; ly = t.clientY;
+      }
+    }
+  }, { passive: false });
+  const lift = (e) => { for (const t of e.changedTouches) { if (t.identifier === moveId) { moveId = null; stick.f = stick.st = 0; keys.Shift = false; knob.classList.remove('on'); } if (t.identifier === lookId) lookId = null; } };
+  canvas.addEventListener('touchend', lift); canvas.addEventListener('touchcancel', lift);
+  // menus that listed number keys can be tapped instead
+  for (const id of ['shop-list', 'call-list']) $(id).addEventListener('click', (e) => { const it = e.target.closest('.it'); const k = it && it.querySelector('kbd'); if (k) press(k.textContent); });
+  $('pong').addEventListener('touchmove', (e) => { e.preventDefault(); const r = e.target.getBoundingClientRect(); pongIn.mouseY = (e.touches[0].clientY - r.top) / r.height; }, { passive: false });
+  $('pong').addEventListener('touchstart', () => { if (pong.state.over) press(' '); });
+  $('cine').addEventListener('touchstart', () => { if (mode === 'scene') press('Enter'); });
+  document.addEventListener('gesturestart', (e) => e.preventDefault());
+}

@@ -175,3 +175,52 @@ body.page { background: radial-gradient(120% 50% at 50% 0, #2a060b 0, #0a0507 40
   .start-h { font-size: 52px; } #start-logo { width: 180px; }
   #start-btn, #start-join { font-size: 22px; padding: 16px 18px; }
 }
+
+/* ---------- touch controls ---------- */
+.touch-help { display: none; }
+#touch { display: none; }
+body.touch #scene { touch-action: none; }
+body.touch { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+body.touch .touch-help { display: block; order: 5; margin-top: 18px; padding: 16px 18px; font-size: 14px; line-height: 1.55; color: var(--mute); background: rgba(255,255,255,.025); border: 1px solid var(--hair); border-radius: 16px; } .touch-help b { color: var(--bone); }
+body.touch .start-card > .keys, body.touch #prompt .acts, body.touch .fine kbd, body.touch .cabkeys, body.touch #cine .skip { display: none; }
+body.touch #touch { display: block; }
+#touch button { font: 700 15px/1 var(--disp); letter-spacing: .1em; color: var(--bone); background: rgba(10,10,13,.62); border: 1px solid var(--hair2); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); border-radius: 99px; touch-action: none; -webkit-tap-highlight-color: transparent; }
+#touch button:active { background: rgba(255,255,255,.2); }
+#t-top, #t-pad, #t-stick { display: none; }
+body[data-mode=play] #t-top { display: flex; gap: 8px; position: fixed; z-index: 6; left: 50%; transform: translateX(-50%); bottom: calc(14px + env(safe-area-inset-bottom)); }
+#t-top button { padding: 11px 14px; font-size: 13px; white-space: nowrap; } #t-top button.on { background: var(--btn-red); border-color: transparent; }
+body[data-mode=play] #t-pad { display: grid; grid-template-columns: 66px 66px; gap: 10px; position: fixed; z-index: 6; right: calc(14px + env(safe-area-inset-right)); bottom: calc(70px + env(safe-area-inset-bottom)); }
+#t-pad button { width: 66px; height: 66px; padding: 0; }
+#t-pad .t-hit { background: var(--btn-red); border-color: transparent; box-shadow: 0 10px 26px -10px rgba(229,24,42,.8); } #t-pad .t-use { background: rgba(245,241,234,.9); color: #0a0a0d; }
+#t-pad .t-fire.sure { background: var(--btn-red); border-color: transparent; }
+#t-stick.on { display: block; position: fixed; z-index: 6; width: 104px; height: 104px; margin: -52px 0 0 -52px; border-radius: 50%; border: 1px solid var(--hair2); background: rgba(10,10,13,.35); pointer-events: none; }
+#t-stick i { position: absolute; left: 50%; top: 50%; width: 44px; height: 44px; margin: -22px; border-radius: 50%; background: rgba(245,241,234,.85); }
+#t-close { display: none; position: fixed; z-index: 40; top: calc(10px + env(safe-area-inset-top)); right: calc(10px + env(safe-area-inset-right)); padding: 12px 18px; }
+body.touch:not([data-mode=play]):not([data-mode=start]) #t-close { display: block; }
+body.touch #prompt { min-width: 0; width: max-content; max-width: 78vw; bottom: auto; top: calc(86px + env(safe-area-inset-top)); padding: 10px 16px; }
+body.touch #toast { top: calc(50px + env(safe-area-inset-top)); font-size: 15px; padding: 10px 16px; max-width: 90vw; }
+body.touch .it { cursor: pointer; }
+#phone #phone-skip { display: block; width: min(340px, 100%); margin-top: 12px; padding: 16px; font: 700 22px/1 var(--disp); letter-spacing: .09em; color: var(--bone); text-decoration: none; background: rgba(255,255,255,.05); border: 1px solid var(--hair2); border-radius: 16px; }
+#phone p.small { margin-top: 14px; }
+body.touch #hud { padding: calc(8px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-right)) 0 calc(12px + env(safe-area-inset-left)); font-size: 12px; }
+body.touch #hud-left { padding: 8px 12px; margin: 0; max-width: 62vw; } body.touch #label-name { font-size: 18px; } body.touch #stats { font-size: 11.5px; }
+body.touch #hud-right { font-size: 11.5px; max-width: 36vw; }
+body.touch #weapon { display: none; }
+/* small screens: the review card keeps its player and verdict buttons in reach */
+@media (max-width: 900px), (max-height: 520px) {
+  .sheet { width: 96vw; max-height: 94vh; max-height: 94dvh; }
+  #v-acts { position: sticky; bottom: 0; z-index: 2; padding: 8px 14px 12px; }
+  #v-acts button { padding: 12px 6px; font-size: 17px; }
+  #v-deck { position: sticky; bottom: 62px; z-index: 2; padding: 8px 14px; gap: 8px; }
+  #v-deck #d-play, #v-deck #d-play.on { width: 46px; height: 46px; }
+  .board-card { width: 96vw; max-height: 94vh; max-height: 94dvh; padding: 20px 18px; gap: 18px; }
+}
+@media (max-width: 640px) {
+  .sheet-main, .board-card { grid-template-columns: 1fr; }
+  .side { border-left: 0; border-top: 1px solid var(--hair); }
+  #v-deck .vol, #v-deck #d-vol { display: none; }
+}
+body.touch .sheet-foot { display: none; }
+body.touch .sheet-head { padding-right: 110px; }
+body.touch #v-acts kbd { display: none; }
+@media (max-width: 640px) { body.touch #event { top: calc(104px + env(safe-area-inset-top)); max-width: 86vw; font-size: 13px; } body.touch #prompt { top: calc(184px + env(safe-area-inset-top)); } }
