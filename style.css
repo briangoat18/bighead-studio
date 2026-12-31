@@ -192,3 +192,10 @@ kbd { display: inline-block; min-width: 1.7em; padding: 2px 7px; margin-right: 4
 button.mode { text-align: left; padding: 14px 16px; background: #0a0506; color: #fff; border: 1px solid var(--line); font-size: 15px; font-weight: 800; letter-spacing: .1em; cursor: pointer; }
 button.mode small { display: block; margin-top: 6px; font-size: 12px; font-weight: 400; letter-spacing: 0; color: var(--dim); }
 button.mode.on { border-color: var(--hot); background: #2a0a0e; box-shadow: inset 4px 0 0 var(--hot); }
+#phone { display: none; }
+body.phone #phone { display: flex; position: fixed; inset: 0; z-index: 999; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 24px; overflow-y: auto; background: radial-gradient(circle at 50% 0, #2a0a0e, #050304 70%); }
+#phone img { width: min(300px, 76vw); filter: drop-shadow(0 0 18px rgba(227,19,31,.45)); }
+#phone h1 { font-size: 24px; margin: 14px 0 6px; } #phone p { color: var(--dim); font-size: 15px; line-height: 1.5; margin: 0 0 18px; max-width: 340px; }
+#phone .go { display: block; width: min(340px, 100%); padding: 16px; background: var(--hot); color: #fff; font-weight: 800; letter-spacing: .08em; text-decoration: none; font-size: 17px; }
+#phone p.small { font-size: 13px; margin-top: 22px; } #phone button { background: none; border: 0; color: #6f6163; font-size: 13px; text-decoration: underline; cursor: pointer; }
+#start-logo { width: 230px; margin: 2px 0 6px -6px; }

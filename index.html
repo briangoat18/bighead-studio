@@ -4,11 +4,32 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Bighead Studio</title>
+<meta name="description" content="Bighead Studio is the record label game from BigHead. Walk the studio floor, hear the beats, and sign or fire the producers. Fans can take a desk and play their own beat live on stream.">
+<link rel="canonical" href="https://killbighead.com/">
+<link rel="icon" type="image/png" href="brand/icon.png">
+<link rel="apple-touch-icon" href="brand/icon.png">
+<meta name="theme-color" content="#0d0708">
+<meta property="og:site_name" content="Bighead Studio">
+<meta property="og:title" content="Bighead Studio">
+<meta property="og:description" content="Bighead Studio is the record label game from BigHead. Walk the studio floor, hear the beats, and sign or fire the producers. Fans can take a desk and play their own beat live on stream.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://killbighead.com/">
+<meta property="og:image" content="https://killbighead.com/brand/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":"Bighead Studio","alternateName":"Bighead Studio Game","url":"https://killbighead.com/"}</script>
 <link rel="stylesheet" href="style.css">
 <script type="importmap">{"imports":{"three":"./vendor/three.module.js"}}</script>
 </head>
 <body>
 <canvas id="scene"></canvas>
+<div id="phone">
+  <img src="brand/studio-logo.png" alt="Bighead Studio">
+  <h1>Got a beat for Bighead?</h1>
+  <p>Take a desk on the studio floor and play it live on stream.</p>
+  <a class="go" href="join.html">SEND YOUR BEAT</a>
+  <p class="small">The full game, where you run the label as CEO, plays on a computer with a keyboard and mouse. Open killbighead.com there.</p>
+  <button id="phone-skip">Open the game anyway</button>
+</div>
 
 <div id="hud">
   <div id="hud-left">
@@ -38,7 +59,7 @@
 <div id="start" class="overlay show">
   <div class="start-card">
     <div class="eyebrow">Studio floor</div>
-    <img id="start-logo" src="brand/logo.png" alt="Bighead Music Group">
+    <img id="start-logo" src="brand/studio-logo.png" alt="Bighead Studio">
     <h1 id="start-title">BIGHEAD MUSIC GROUP</h1>
     <p class="lede">You are the CEO. Eight producers are making beats right now. Walk the floor, listen in, sign the hits, and yell at the rest on your mic. The weapon wall is on your left for when you crash out.</p>
     <div class="keys">
