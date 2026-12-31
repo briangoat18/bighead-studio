@@ -85,6 +85,7 @@ export class Studio {
     this.s.firedAt = this.s.firedAt || [];
     this.s.director = null;
     this.s.goal = this.s.goal || { no: 1, base: 0, target: 6 };
+    this.s.subs = this.s.subs || []; this.s.board = this.s.board || [];
     this.s.nextDirectorAt = now + 150000;
     this.lastTick = now;
     this.s.seats.forEach((p, i) => {
@@ -104,7 +105,26 @@ export class Studio {
   speak(p, line) { p.line = line; p.lineAt = Date.now(); }
   find(id) { return this.s.seats.find((p) => p && !p.empty && p.id === id); }
 
+  // A viewer who sent in their own beat takes the desk, beat already finished and waiting.
+  hireSub(seat, sb) {
+    const p = {
+      viewer: true, sub: true, rival: '', history: [], id: this.s.nextId++, seat, name: sb.name, style: 'trap', tag: 'Viewer beat',
+      quirk: 'A viewer of the stream who sent in their own beat and badly wants the boss to sign it. Nervous, hopeful, a little cocky.', skill: 0.5,
+      look: Math.floor(Math.random() * 1e6), morale: 70, shipped: 0, rejected: 0, beatNo: 1, status: 'reported', ready: true,
+      stage: 0, line: '', lineAt: 0, chat: [], brain: 'viewer', job: 1,
+    };
+    const row = '.'.repeat(64);
+    p.beat = { id: 'sub_' + p.id, title: sb.title, bpm: 120, key: 'audio file', swing: 0, bars: 4, clip: sb.clip, seconds: sb.seconds,
+      drums: { kick: row, snare: row, clap: row, hat: row, openhat: row, perc: row, cowbell: row }, bass: [], melody: { sound: 'bell', notes: [] }, chords: { sound: 'pad', notes: [] },
+      note: 'Sent in by ' + sb.name + '. Their own beat, made outside the building.', by: sb.name, style: 'Viewer beat', madeAt: Date.now(), brain: 'viewer' };
+    this.s.seats[seat] = p;
+    this.speak(p, ['Boss, I sent this in myself. Please listen.', 'This is my best one. Be honest.', 'I made this in my bedroom. It is a hit.', 'Thank you for the chance. Press play.'][Math.floor(Math.random() * 4)]);
+    this.event('hired', p, p.line);
+  }
+  score(p, result) { this.s.board.unshift({ name: p.name, title: p.beat ? p.beat.title : '', result, at: Date.now() }); if (this.s.board.length > 40) this.s.board.pop(); }
+
   hire(seat) {
+    if (this.s.subs.length) return this.hireSub(seat, this.s.subs.shift());
     const taken = new Set(this.s.seats.filter((p) => p && !p.empty).map((p) => p.name));
     const pool = ROSTER.filter((r) => !taken.has(r.name) && r.name !== this.s.lastGone);
     const r = pool[Math.floor(Math.random() * pool.length)] || ROSTER[0];
@@ -124,6 +144,7 @@ export class Studio {
   }
 
   startBeat(p, mode, feedback = '') {
+    if (p.sub) { if (this.s.seats[p.seat] === p) this.s.seats[p.seat] = { empty: true, hireAt: Date.now() + 2500 }; return; } // a viewer's turn is over
     const prev = p.beat;
     const job = ++p.job || (p.job = 1);
     p.status = mode === 'revise' ? 'revising' : 'working';
@@ -243,6 +264,7 @@ export class Studio {
 
   // The boss changed the brief: rework the current beat, or restart if there is nothing yet.
   redirect(p, textIn) {
+    if (p.sub) return; // their beat is a finished file, there is nothing to rework
     if (p.beat) this.startBeat(p, 'revise', textIn);
     else { p.lastRejected = '(boss gave direction for this beat: ' + textIn + ')'; this.startBeat(p, 'new'); p.beatNo--; }
   }
@@ -255,6 +277,7 @@ export class Studio {
     const fallback = () => {
       if (!this.find(p.id)) return;
       const res = offlineChat(textIn, p);
+      if (p.sub) { res.change = res.fresh = false; if (/change|sped|slowed|cut|added|switch|pushed|pulled|made it|stripped|filled|Starting|Scrapping|slate|Another one/i.test(res.reply)) res.reply = 'It is already bounced, boss. I can only send you what I made. Is it getting signed or not?'; }
       p.chat = p.chat.concat({ who: p.name, text: res.reply }).slice(-8);
       p.morale = Math.max(0, Math.min(100, p.morale + res.morale));
       if (res.quit) { this.s.stats.quits++; this.leave(p, 'quit', res.reply); this.changed(); return; }
@@ -344,8 +367,35 @@ export class Studio {
       this.changed();
       return { ok: true };
     }
+    if (type === 'submit') {
+      const name = String(payload.name || '').replace(/[^A-Za-z0-9_ ]/g, '').trim().slice(0, 20) || 'Viewer';
+      const title = String(payload.title || '').replace(/[<>]/g, '').trim().slice(0, 40) || 'Untitled';
+      if (this.s.subs.length >= 64 || !payload.clip) return { ok: false };
+      this.s.subs.push({ name, title, clip: String(payload.clip).slice(0, 40), seconds: Number(payload.seconds) || 0 });
+      const free = this.s.seats.find((x) => x.empty); if (free) free.hireAt = Math.min(free.hireAt, Date.now() + 800);
+      this.changed();
+      return { ok: true };
+    }
+    if (type === 'round') {
+      if (!this.s.subs.length) return { ok: false };
+      // the staff clocks out and the viewers take every desk they can fill
+      let n = 0;
+      this.s.seats.forEach((x, i) => { if (!x.empty && !x.sub && n < this.s.subs.length) { this.s.seats[i] = { empty: true, hireAt: Date.now() + 900 + n * 1100 }; n++; } });
+      this.news('Viewer round. The staff clocked out and the viewers are walking in');
+      this.changed();
+      return { ok: true };
+    }
     const p = this.find(id);
     if (!p) return { ok: false };
+    if (p.sub && (type === 'reject' || type === 'scrap')) {
+      this.s.stats.rejected++; this.score(p, 'sent home');
+      this.leave(p, 'fired', ['Wait, play it one more time!', 'You did not even get to the drop.', 'Fair. I will be back with a better one.', 'My mom said it was good.'][Math.floor(Math.random() * 4)]);
+      this.s.seats[p.seat].hireAt = Date.now() + 3000;
+      this.changed();
+      return { ok: true };
+    }
+    if (p.sub && type === 'fire') this.score(p, payload.how === 'weapon' ? 'knocked out' : 'fired');
+    if (p.sub && type === 'approve') this.score(p, 'signed');
     if (type === 'showcase' && p.beat) {
       // play it for the whole floor and let the room judge
       let hype = 0, n = 0;
@@ -440,6 +490,7 @@ export class Studio {
     const now = Date.now();
     return {
       now, stages: STAGES, stats: this.s.stats, events: this.s.events, vault: this.s.vault,
+      subs: this.s.subs.length, board: this.s.board,
       goal: { no: this.s.goal.no, target: this.s.goal.target, got: this.s.stats.shipped - this.s.goal.base }, scene: this.s.scene || null, rival: RIVAL,
       money: this.s.money, upgrades: this.s.upgrades, director: this.s.director, news: this.s.news || null, queue: this.s.queue, shop: SHOP,
       ai: !!this.brain,
@@ -453,7 +504,7 @@ export class Studio {
           progress = done + STAGE_SHARE[p.stage] * Math.min(1, Math.max(0, 1 - (p.stageEndsAt - now) / span));
         }
         return {
-          seat: i, id: p.id, name: p.name, viewer: !!p.viewer, rival: p.rival || '', tag: p.tag, style: p.style, look: p.look, status: p.status, stage: p.stage,
+          seat: i, id: p.id, name: p.name, viewer: !!p.viewer, sub: !!p.sub, rival: p.rival || '', tag: p.tag, style: p.style, look: p.look, status: p.status, stage: p.stage,
           stageName: working ? STAGES[p.stage] : 'Ready for review', progress, morale: p.morale, shipped: p.shipped,
           rejected: p.rejected, beatNo: p.beatNo, line: p.line, lineAt: p.lineAt, brain: p.brain, rush: !!p.rush,
           // while working you only hear the layers that are "done" so far

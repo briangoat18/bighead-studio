@@ -2,7 +2,7 @@ import {
   THREE, HX, HZ, LOBBY, OFFICE_Z1, M, scene, overlay, camera, bake, onQualityDrop, cycleSkin, discoMats, canvas, render, setQuality, getQuality, boxes, textTexture, fitText,
   H, buildWorld, buildVault, buildDesk, buildRack, makeActor, setFace, makeWeapon, makeHand, curlHand, WEAPONS,
 } from './world.js';
-import { Player, exportWav, exportSong, exportTape, audioStream, download, sfx, audio } from './audio.js';
+import { clips, loadClip, Player, exportWav, exportSong, exportTape, audioStream, download, sfx, audio } from './audio.js';
 import { connectTwitch } from './twitch.js';
 import { Studio } from './shared/studio.js';
 import { DRUMS, fileSafe, beatToMidi } from './shared/beat.js';
@@ -379,7 +379,7 @@ function renderViewer() {
   if (!p || p.empty || p.id !== viewId) { closeViewer(); return; }
   const b = p.beat, ready = p.status === 'reported';
   $('v-crumb').innerHTML = ''; $('v-crumb').append(p.name, Object.assign(document.createElement('i'), { textContent: '/' }), ready ? 'Beat ready for review' : p.stageName);
-  $('v-live').textContent = p.brain === 'claude' ? 'CLAUDE AGENT' : 'BACKUP GENERATOR';
+  $('v-live').textContent = p.brain === 'claude' ? 'CLAUDE AGENT' : p.sub ? 'VIEWER SUBMISSION' : 'BACKUP GENERATOR';
   $('v-tag').textContent = p.tag;
   $('v-title').textContent = b ? b.title : 'Nothing on the screen yet';
   $('v-sub').textContent = 'Beat ' + p.beatNo + ' by ' + p.name;
@@ -387,7 +387,7 @@ function renderViewer() {
   st.textContent = ready ? 'Ready for review' : p.status === 'revising' ? 'Reworking it' : 'Still cooking';
   st.className = ready ? 'ready' : 'cooking';
   $('v-date').textContent = b ? new Date(b.madeAt).toLocaleString([], { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
-  const facts = b ? [['Tempo', b.bpm + ' BPM'], ['Key', b.key], ['Length', b.bars + ' bars'], ['Signed', p.shipped], ['Sent back', p.rejected]] : [['Signed', p.shipped], ['Sent back', p.rejected]];
+  const facts = b && b.clip ? [['Type', 'Audio file'], ['Length', Math.floor((b.seconds || 0) / 60) + ':' + String((b.seconds || 0) % 60).padStart(2, '0')], ['Sent in by', b.by]] : b ? [['Tempo', b.bpm + ' BPM'], ['Key', b.key], ['Length', b.bars + ' bars'], ['Signed', p.shipped], ['Sent back', p.rejected]] : [['Signed', p.shipped], ['Sent back', p.rejected]];
   $('v-facts').innerHTML = ''; for (const [k, v] of facts) { $('v-facts').append(Object.assign(document.createElement('dt'), { textContent: k }), Object.assign(document.createElement('dd'), { textContent: v })); }
   $('v-morale').querySelector('i').style.width = p.morale + '%';
   $('v-morale').querySelector('i').style.background = p.morale < 35 ? 'var(--hot)' : 'var(--mint)';
@@ -439,7 +439,35 @@ function sendTalk(text) {
 }
 
 // roster board
+// ---------- viewer beats: import audio files and let their makers take the desks ----------
+async function importBeats(files) {
+  let n = 0;
+  for (const f of files) {
+    if (!/^audio\//.test(f.type) && !/\.(mp3|wav|m4a|ogg|flac|aif+)$/i.test(f.name)) continue;
+    const base = f.name.replace(/\.[^.]+$/, '').replace(/_/g, ' ').trim();
+    const cut = base.split(/\s+-\s+|\s+by\s+/i);
+    const name = (cut.length > 1 ? cut[0] : 'Viewer ' + (state.subs + n + 1)).trim(), title = (cut.length > 1 ? cut.slice(1).join(' - ') : base).trim();
+    const id = 'clip' + Date.now().toString(36) + n;
+    try { const buf = await loadClip(id, f); await act('submit', 0, { name, title, clip: id, seconds: Math.round(buf.duration) }); n++; }
+    catch (e) { toast('Could not read ' + f.name, true); }
+  }
+  if (n) { toast(n + (n === 1 ? ' viewer beat' : ' viewer beats') + ' in line. They take the next open desks'); sfx('hired'); }
+  if (mode === 'board') renderBoard();
+}
+$('subs-import').addEventListener('click', () => $('subs-file').click());
+$('subs-file').addEventListener('change', (e) => { importBeats([...e.target.files]); e.target.value = ''; });
+$('subs-round').addEventListener('click', () => { if (!state.subs) toast('Import some viewer beats first', true); else { act('round', 0); setMode('play'); } });
+addEventListener('dragover', (e) => e.preventDefault());
+addEventListener('drop', (e) => { e.preventDefault(); if (e.dataTransfer && e.dataTransfer.files.length) importBeats([...e.dataTransfer.files]); });
+
 function renderBoard() {
+  $('subs-count').textContent = state.subs ? state.subs + ' waiting' : '';
+  $('subs-board').innerHTML = '';
+  for (const r of state.board) {
+    const row = document.createElement('div'); row.className = 'row';
+    row.append(Object.assign(document.createElement('b'), { textContent: r.name }), Object.assign(document.createElement('span'), { textContent: r.title }), Object.assign(document.createElement('i'), { textContent: r.result.toUpperCase(), className: r.result === 'signed' ? 'ok' : '' }));
+    $('subs-board').append(row);
+  }
   const ro = $('roster'); ro.innerHTML = '';
   for (const p of state.seats) {
     const row = document.createElement('div'); row.className = 'row';
@@ -990,6 +1018,7 @@ addEventListener('keydown', (e) => {
     else if (k === 't' && b) saveSong(b);
     else if (k === 'f') openTalk(p, 'viewer');
     else if (k === 'x') { confirmFire = { id: p.id }; renderViewer(); }
+    else if ((k === 'g' || k === 'w' || k === 't') && b && b.clip) toast('That is a viewer file. There is nothing to export');
     else if (k === 'g' && b) saveMidi(b);
     else if (k === 'w' && b) saveWav(b);
     return;

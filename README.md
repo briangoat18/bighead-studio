@@ -138,6 +138,16 @@ Producers remember what you did to them and to the people around them, and they 
 * **Lounge couches** in the middle of the floor: press E to sit, look around with the mouse, and press E on the tin on the table for a zyn. Move to get up.
 * **Typing instead of talking:** press F on a producer, type, press Enter. The game says your line out loud in a computer voice and the producer answers. Hold V still works for the real mic.
 
+## Viewer beats
+
+Viewers can send Bighead their own beats (MP3 or WAV, bounced from FL Studio or anything else) however he likes, for example Discord or email. To bring them into the game:
+
+1. Press Tab and click **Import beat files**, or drag the files onto the game window.
+2. Name files like `viewername - beat title.mp3` so the producer gets the right name.
+3. Each file becomes a viewer sitting at a desk with their beat ready. Click **Start viewer round** to send the staff home and fill the desks with viewers at once.
+
+Sign it, send it home, or fire them like anyone else. The Tab screen keeps a scoreboard of every viewer and what happened to them. Imported files live in memory only, so they are gone after a reload.
+
 ## Office toys
 
 The intercom on your desk calls any producer into your office to stand in front of the desk. Yell at them, hit them, then look at them and press R to send them back to work. The hoop by the door is for shooting around: press E at the rack to pick up a ball, aim the crosshair at the rim or the red square, and click to shoot.
