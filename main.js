@@ -563,8 +563,8 @@ const bag = new THREE.Group();
 { const b = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.14, 0.035), new THREE.MeshStandardMaterial({ color: 0xff7a1a, roughness: 0.4, metalness: 0.3 })); bag.add(b);
   const st = new THREE.Mesh(new THREE.BoxGeometry(0.102, 0.03, 0.036), new THREE.MeshStandardMaterial({ color: 0x1c1c22 })); st.position.y = 0.02; bag.add(st); }
 const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.034, 0.026, 0.085, 16), M.white);
-cup.position.set(0.005, -0.03, -0.085); cup.rotation.x = 0.5; cup.visible = false; handL.add(cup);
-for (const o of [pouch, puff]) { o.position.set(0, -0.012, -0.1); o.visible = false; handL.add(o); }
+cup.position.set(0.004, -0.05, -0.034); cup.rotation.z = -Math.PI / 2; cup.visible = false; handL.add(cup);
+for (const o of [pouch, puff]) { o.position.set(0.012, -0.034, -0.1); o.visible = false; handL.add(o); }
 bag.position.set(0, -0.02, -0.04); bag.rotation.set(-1.2, 0, 0); bag.visible = false; handR.add(bag);
 const crumbGeo = new THREE.BoxGeometry(0.006, 0.006, 0.006);
 const crumbMat = new THREE.MeshBasicMaterial({ color: 0xff8a2a });
@@ -581,7 +581,7 @@ function spray() {
 }
 function startEat(kind) {
   if (eat) return false;
-  eat = { kind, t: kind === 'water' ? -0.3 : 0, bites: kind === 'zyn' ? 1 : kind === 'water' ? 3 : 4, done: 0, dur: kind === 'zyn' ? 1.15 : 3.0 };
+  eat = { kind, t: kind === 'water' ? -0.3 : 0, bites: kind === 'zyn' ? 1 : kind === 'water' ? 3 : 4, done: 0, dur: kind === 'zyn' ? 1.6 : 3.6 };
   (kind === 'zyn' ? pouch : kind === 'water' ? cup : puff).visible = true;
   if (kind === 'puff' && weapon === 'fists') bag.visible = true;
   return true;
@@ -766,12 +766,36 @@ function sceneStep(dt, t) {
   if (c.t >= c.end) { endScene(); camera.fov = 74; camera.updateProjectionMatrix(); }
 }
 
+// ---------- hand poses ----------
+// A hand's fingers run along its local -z, the palm faces local -y, and the left thumb sits on local +x.
+const sstep = (a, b, x) => { x = clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
+const V = (x, y, z) => new THREE.Vector3(x, y, z);
+const _mx = new THREE.Matrix4(), _p0 = V(0, 0, 0), _p1 = V(0, 0, 0), _q0 = new THREE.Quaternion(), _q1 = new THREE.Quaternion();
+function aimPalm(fingers, palm) { // fingers point this way, palm faces that way
+  const z = fingers.clone().normalize().negate(), y = palm.clone().negate();
+  y.addScaledVector(z, -y.dot(z)).normalize();
+  return new THREE.Quaternion().setFromRotationMatrix(_mx.makeBasis(V(0, 0, 0).crossVectors(y, z), y, z));
+}
+function aimThumb(thumb, fingers) { // left hand: thumb points this way, fingers wrap that way
+  const x = thumb.clone().normalize(), z = fingers.clone().negate();
+  z.addScaledVector(x, -z.dot(x)).normalize();
+  return new THREE.Quaternion().setFromRotationMatrix(_mx.makeBasis(x, V(0, 0, 0).crossVectors(z, x), z));
+}
+const MOUTH = V(-0.04, -0.2, -0.27), Q_MOUTH = aimPalm(V(0.25, 0.95, 0.2), V(0.15, -0.1, 1));
+const CUP_HOLD = V(-0.15, -0.3, -0.48), CUP_MOUTH = V(-0.075, -0.13, -0.3);
+const Q_CUP_HOLD = aimThumb(V(0, 1, 0.05), V(0.75, 0, -0.65)), Q_CUP_MOUTH = aimThumb(V(0.05, 0.78, 0.62), V(0.8, 0.1, -0.55));
+const BALL_C = V(0.03, -0.36, -0.76);
+const BALL_R = BALL_C.clone().add(V(0.115, -0.07, 0.12)), BALL_L = BALL_C.clone().add(V(-0.155, 0.0, 0.035));
+const BALL_R_UP = BALL_R.clone().add(V(-0.03, 0.14, -0.2));
+const Q_BALL_R = aimPalm(V(-0.05, 0.8, -0.6), V(-0.115, 0.07, -0.12)), Q_BALL_L = aimPalm(V(0.05, 0.8, -0.6), V(1, 0, -0.22));
+const Q_BALL_R_SNAP = aimPalm(V(0, -0.35, -0.95), V(0, -0.95, 0.3));
+
 // ---------- basketball ----------
 let hoopStreak = 0, shot = null;
 const hoopBall = new THREE.Mesh(new THREE.SphereGeometry(0.15, 16, 12), new THREE.MeshStandardMaterial({ color: 0xe2681c, roughness: 0.85 }));
 hoopBall.visible = false; scene.add(hoopBall);
 let ballHeld = false;
-const ballHand = new THREE.Vector3(0.07, -0.37, -0.78);
+const ballHand = new THREE.Vector3(0.03, -0.36, -0.76);
 let formT = 0; // shooting follow through, 1 down to 0
 // The ball goes where the crosshair points on the hoop wall. Put it on the rim or the red square to score.
 function shoot() {
@@ -1138,11 +1162,23 @@ function frame(nowMs) {
   else { handR.position.set(0.3, -0.24 - sway, -0.48); handR.rotation.set(0.25, -0.25, -0.15); }
   if (eat) {
     eat.t += dt / eat.dur;
-    const u = clamp(eat.t, 0, 0.9999) * eat.bites, c = u % 1, lift = Math.pow(Math.sin(c * Math.PI), 0.7);
-    if (eat.t > 0 && c > 0.5 && Math.floor(u) >= eat.done) { bite(); eat.done = Math.floor(u) + 1; }
-    handL.position.set(lerp(-0.27, -0.015, lift), lerp(-0.25, -0.15, lift), lerp(-0.46, -0.24, lift));
-    handL.rotation.set(lerp(0.55, 2.25, lift), lerp(0.42, 0.1, lift), lerp(0.32, 0.05, lift));
-    curlHand(handL, 0.62);
+    const u = clamp(eat.t, 0, 0.9999) * eat.bites, c = u % 1;
+    let lift = sstep(0, 0.36, c) * (1 - sstep(0.66, 1, c)); // up, hold at the mouth, back down
+    if (eat.t > 0 && c > 0.42 && Math.floor(u) >= eat.done) { bite(); eat.done = Math.floor(u) + 1; }
+    _p0.copy(handL.position); _q0.copy(handL.quaternion);
+    if (eat.kind === 'water') {
+      // wrap the cup, thumb up, then tip it back toward the mouth. It stays half raised between sips
+      if (eat.t > 0 && u > 0.3 && u < eat.bites - 0.35) lift = Math.max(lift, 0.3);
+      const k = sstep(-0.3, -0.12, eat.t) * (1 - sstep(0.93, 1, eat.t));
+      _p1.lerpVectors(CUP_HOLD, CUP_MOUTH, lift); _q1.slerpQuaternions(Q_CUP_HOLD, Q_CUP_MOUTH, lift);
+      handL.position.lerpVectors(_p0, _p1, k); handL.quaternion.slerpQuaternions(_q0, _q1, k);
+      curlHand(handL, lerp(0.34, 0.5, k));
+    } else {
+      // pinch it and bring it straight up, palm toward the face, forearm coming from below
+      handL.position.lerpVectors(_p0, MOUTH, lift); handL.quaternion.slerpQuaternions(_q0, Q_MOUTH, lift);
+      if (eat.kind === 'zyn') handL.position.y += Math.sin(clamp((c - 0.36) / 0.3, 0, 1) * Math.PI) * 0.012; // the tuck
+      curlHand(handL, lerp(0.42, 0.3, lift));
+    }
     if (bag.visible) { handR.position.set(0.22, -0.2, -0.42); handR.rotation.set(1.2, -0.3, -0.1); curlHand(handR, 0.75); }
     if (eat.t >= 1) { pouch.visible = puff.visible = bag.visible = cup.visible = false; eat = null; }
   }
@@ -1184,10 +1220,16 @@ function frame(nowMs) {
   // basketball: both hands on the ball, kept low so the rim stays in view
   if (held) held.visible = !(ballHeld || formT > 0);
   if (ballHeld || formT > 0) {
-    if (formT > 0) formT = Math.max(0, formT - dt / 0.5);
-    const r = ballHeld ? 0 : Math.sin((1 - formT) * Math.PI * 0.5), drop = ballHeld ? 0 : Math.pow(1 - formT, 3);
-    handR.position.set(0.25, -0.37 + r * 0.24 - drop * 0.14, -0.62 - r * 0.16); handR.rotation.set(1.0 - r * 1.15, -0.35, -0.45 + r * 0.3); curlHand(handR, 0.22 + r * 0.25);
-    handL.position.set(-0.11 - r * 0.1, -0.37 + r * 0.06 - drop * 0.1, -0.66); handL.rotation.set(0.8, 0.75, 0.7); curlHand(handL, 0.2);
+    if (formT > 0 && !window.__freeze) formT = Math.max(0, formT - dt / 0.55);
+    // shooting hand behind and under the ball, guide hand on its side, thumbs toward each other.
+    // On release the shooting hand pushes up and snaps over; the guide hand just falls away.
+    const rel = ballHeld ? 0 : 1 - formT, push = sstep(0, 0.45, rel), away = sstep(0.55, 1, rel);
+    _p0.copy(handR.position); _q0.copy(handR.quaternion);
+    _p1.lerpVectors(BALL_R, BALL_R_UP, push); _q1.slerpQuaternions(Q_BALL_R, Q_BALL_R_SNAP, sstep(0.15, 0.6, rel));
+    handR.position.lerpVectors(_p1, _p0, away); handR.quaternion.slerpQuaternions(_q1, _q0, away); curlHand(handR, 0.16 + push * 0.2);
+    _p0.copy(handL.position); _q0.copy(handL.quaternion);
+    const awayL = sstep(0.2, 0.9, rel);
+    handL.position.lerpVectors(BALL_L, _p0, awayL); handL.quaternion.slerpQuaternions(Q_BALL_L, _q0, awayL); curlHand(handL, 0.16);
   }
 
   // what am I looking at
@@ -1335,6 +1377,6 @@ function frame(nowMs) {
   requestAnimationFrame(frame);
 }
 
-window.__game = { useSpot, SPOTS, get sitting() { return sitting; }, startScene, get cine() { return cine; }, get ballHeld() { return ballHeld; }, shoot, me, desks, rack, owned, equip, attack, get state() { return state; }, setMode, openViewer, act, get mode() { return mode; }, get target() { return target; }, get weapon() { return weapon; } };
+window.__game = { dbgEat(kind, t) { eat = null; pouch.visible = puff.visible = cup.visible = bag.visible = false; startEat(kind); eat.t = t; eat.dur = 1e9; eat.done = 99; }, dbgForm(v) { ballHeld = v === 0; formT = v === 0 ? 0 : 1 - v; hoopBall.visible = v === 0; }, dbgEnd() { eat = null; pouch.visible = puff.visible = cup.visible = bag.visible = false; ballHeld = false; formT = 0; hoopBall.visible = false; }, useSpot, SPOTS, get sitting() { return sitting; }, startScene, get cine() { return cine; }, get ballHeld() { return ballHeld; }, shoot, me, desks, rack, owned, equip, attack, get state() { return state; }, setMode, openViewer, act, get mode() { return mode; }, get target() { return target; }, get weapon() { return weapon; } };
 equip('fists');
 pull().then(() => { onState(); requestAnimationFrame(frame); });
