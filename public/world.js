@@ -802,6 +802,17 @@ const SKIN = [0xf3cfae, 0xe3b089, 0xc98d5e, 0xa0673f, 0x76492b, 0x4f3220];
 const TOPS = [0x2f7f6a, 0xe9e9ee, 0xe2542f, 0x3653c4, 0x8a3fb0, 0xe8b93a, 0x23242b, 0xd14f86, 0x4a9bd8, 0x2f8f4e, 0x7a1f2b];
 const HAIR = [0x17120f, 0x241710, 0x5a3a22, 0xb88a4a, 0xe3ddd0, 0x9a2a2a, 0x3352c9, 0x17120f, 0xe36fb0];
 
+// Body types. sh shoulders, ch chest, wa waist, hip hips, dp depth front to back, limb thickness, h height.
+const BUILDS = [
+  { k: 'slim', sh: 0.92, ch: 0.9, wa: 0.82, hip: 0.9, dp: 0.86, limb: 0.88, h: 1.0, belly: 0, bust: 0 },
+  { k: 'average', sh: 1.0, ch: 1.0, wa: 0.92, hip: 1.0, dp: 1.0, limb: 1.0, h: 1.0, belly: 0, bust: 0 },
+  { k: 'athletic', sh: 1.15, ch: 1.1, wa: 0.86, hip: 0.96, dp: 1.0, limb: 1.14, h: 1.04, belly: 0, bust: 0 },
+  { k: 'stocky', sh: 1.1, ch: 1.12, wa: 1.1, hip: 1.08, dp: 1.15, limb: 1.16, h: 0.95, belly: 0.3, bust: 0 },
+  { k: 'heavy', sh: 1.12, ch: 1.2, wa: 1.3, hip: 1.2, dp: 1.3, limb: 1.22, h: 0.98, belly: 1, bust: 0 },
+  { k: 'tall', sh: 1.0, ch: 0.96, wa: 0.86, hip: 0.94, dp: 0.9, limb: 0.95, h: 1.09, belly: 0, bust: 0 },
+  { k: 'curvy', sh: 0.9, ch: 0.98, wa: 0.78, hip: 1.14, dp: 0.95, limb: 0.92, h: 0.96, belly: 0, bust: 1 },
+  { k: 'petite', sh: 0.86, ch: 0.9, wa: 0.78, hip: 1.0, dp: 0.88, limb: 0.84, h: 0.92, belly: 0, bust: 0.6 },
+];
 export function makeActor(look) {
   const r = rng(look + 11);
   const pick = (a) => a[Math.floor(r() * a.length)];
@@ -830,39 +841,80 @@ export function makeActor(look) {
   // body hangs off a pivot at the hips so it can tumble when knocked out
   const pivot = new THREE.Group(); pivot.position.set(0, 0.62, 0); g.add(pivot);
   const body = new THREE.Group(); body.position.set(0, -0.62, 0); pivot.add(body);
-  const torso = cap(0.19, 0.3, top, 0, 0.93, 0.03, body); torso.scale.set(1.05, 1, 0.8);
-  if (hoodie) { const hd = ball(0.15, top, 0, 1.2, 0.13, body, 14); hd.scale.set(1.2, 0.75, 0.9); cyl(0.105, 0.14, 0.07, top, 0, 1.2, 0.01, body, 16); }
-  // two sets of legs: bent for sitting, straight for walking in on the first day
-  const shoeM = mat(accent === 0xffffff ? 0xe9e9ee : 0x1c1c22, { roughness: 0.6 });
+  // every producer gets a build: shoulder, chest, waist and hip widths, depth, limb thickness, height
+  const B = pick(BUILDS);
+  const fit = pick(['hoodie', 'hoodie', 'tee', 'tee', 'jacket', 'long', 'jersey']);
+  const shorts = r() < 0.22, chain = r() < 0.35;
+  const sleeve = fit === 'tee' ? 'short' : fit === 'jersey' ? 'none' : 'long';
+  const inner = mat(pick([0xf1f1f1, 0x1c1c22, 0xb3121c]), { roughness: 0.9 });
+  // everything above the hips sits in one group, so height and leaning are a single move
+  const upper = new THREE.Group(); upper.position.set(0, 0.62, 0); upper.scale.y = B.h; body.add(upper);
+  const Y = (y) => y - 0.62;
+  const prof = [[0.05, 0.5], [0.16 * B.hip, 0.54], [0.172 * B.hip, 0.64], [0.158 * B.wa, 0.78], [0.166 * B.ch, 0.92], [0.182 * B.ch, 1.02], [0.2 * B.sh, 1.1], [0.185 * B.sh, 1.15], [0.1, 1.2], [0.058, 1.215]];
+  const torso = mesh(new THREE.LatheGeometry(prof.map(([x, y]) => new THREE.Vector2(x, Y(y))), 18), top, 0, 0, 0.02, upper);
+  torso.scale.set(1, 1, 0.6 * B.dp);
+  if (B.belly) { const bl = ball(0.15, top, 0, Y(0.8), -0.05 * B.dp, upper, 14); bl.scale.set(1.05 * B.wa, 0.95, 0.6 + B.belly * 0.45); }
+  if (B.bust) { const bu = ball(0.1, top, 0, Y(1.0), -0.055, upper, 14); bu.scale.set(1.5, 0.72, 0.55 + B.bust * 0.3); }
+  if (fit === 'hoodie') {
+    const hd = ball(0.13, top, 0, Y(1.19), 0.11, upper, 14); hd.scale.set(1.25, 0.7, 0.9);
+    cyl(0.085, 0.12, 0.06, top, 0, Y(1.2), 0.02, upper, 16);
+    const pk = rbox(0.2 * B.wa, 0.1, 0.03, 0.012, top, 0, Y(0.76), -0.105 * B.dp - B.belly * 0.05, upper); pk.rotation.x = 0.1;
+  } else if (fit === 'jacket') {
+    const strip = box(0.085, 0.42, 0.02, inner, 0, Y(0.94), -0.112 * B.dp - B.belly * 0.04, upper, false); strip.rotation.x = -0.05;
+    for (const sx of [-1, 1]) { const col = box(0.05, 0.1, 0.02, top, sx * 0.055, Y(1.15), -0.085 * B.dp, upper, false); col.rotation.z = sx * 0.5; }
+  } else if (fit === 'jersey') {
+    box(0.2 * B.ch, 0.025, 0.02, inner, 0, Y(0.99), -0.118 * B.dp, upper, false); box(0.2 * B.ch, 0.025, 0.02, inner, 0, Y(0.94), -0.116 * B.dp, upper, false);
+  }
+  // neck, and a chain for some
+  cyl(0.05, 0.058, 0.11, skin, 0, Y(1.25), 0.012, upper, 12);
+  if (chain) { const ch = mesh(new THREE.TorusGeometry(0.085, 0.007, 6, 22), M.gold, 0, Y(1.16), -0.03, upper); ch.rotation.x = 1.15; }
+  // two sets of legs: bent for sitting, jointed for walking
+  const shoeM = mat(pick([0xe9e9ee, 0x1c1c22, 0x1c1c22, 0xb3121c, 0x6b4a2e]), { roughness: 0.6 });
+  const sockM = mat(0xf1f1f1, { roughness: 1 });
+  const lower = shorts ? skin : pants, L = B.limb, hw = 0.098 * B.hip;
+  const shoe = (x, y, z, parent) => { rbox(0.105, 0.075, 0.25, 0.034, shoeM, x, y, z, parent); const toe = ball(0.052, shoeM, x, y - 0.004, z - 0.1, parent, 10); toe.scale.set(1, 0.72, 1.2); box(0.11, 0.022, 0.255, M.white, x, y - 0.04, z, parent, false); };
   const sit = new THREE.Group(); body.add(sit);
   const stand = new THREE.Group(); stand.visible = false; body.add(stand);
-  const legs = [];
+  const legs = [], shins = [];
+  cyl(0.168 * B.hip, 0.15 * B.hip, 0.12, pants, 0, 0.56, 0.0, body, 16).scale.z = 0.66 * B.dp; // seat of the pants
   for (const s of [-1, 1]) {
-    const th = cap(0.078, 0.3, pants, s * 0.105, 0.6, -0.2, sit); th.rotation.x = Math.PI / 2;
-    cap(0.065, 0.32, pants, s * 0.105, 0.34, -0.42, sit);
-    rbox(0.12, 0.09, 0.27, 0.04, shoeM, s * 0.105, 0.075, -0.48, sit);
-    box(0.125, 0.025, 0.275, M.white, s * 0.105, 0.025, -0.48, sit, false);
-    const leg = new THREE.Group(); leg.position.set(s * 0.105, 0.62, 0); stand.add(leg);
-    cap(0.074, 0.4, pants, 0, -0.29, 0, leg);
-    rbox(0.12, 0.09, 0.27, 0.04, shoeM, 0, -0.555, -0.06, leg);
-    box(0.125, 0.025, 0.275, M.white, 0, -0.605, -0.06, leg, false);
-    legs.push(leg);
+    const th = cyl(0.066 * L, 0.086 * L, 0.42, pants, s * hw, 0.585, -0.2, sit, 12); th.rotation.x = Math.PI / 2;
+    ball(0.066 * L, lower, s * hw, 0.575, -0.41, sit, 10);
+    cyl(0.062 * L, 0.046 * L, 0.42, lower, s * hw, 0.36, -0.425, sit, 12);
+    if (shorts) cyl(0.05 * L, 0.048 * L, 0.1, sockM, s * hw, 0.19, -0.425, sit, 10);
+    shoe(s * hw, 0.075, -0.47, sit);
+    const leg = new THREE.Group(); leg.position.set(s * hw, 0.62, 0); stand.add(leg);
+    cyl(0.086 * L, 0.066 * L, 0.3, pants, 0, -0.15, 0, leg, 12);
+    const shin = new THREE.Group(); shin.position.set(0, -0.3, 0); leg.add(shin);
+    ball(0.064 * L, lower, 0, 0, 0, shin, 10);
+    cyl(0.062 * L, 0.046 * L, 0.26, lower, 0, -0.13, 0, shin, 12);
+    if (shorts) cyl(0.05 * L, 0.048 * L, 0.08, sockM, 0, -0.22, 0, shin, 10);
+    shoe(0, -0.245, -0.05, shin);
+    legs.push(leg); shins.push(shin);
   }
-  const arms = [];
+  // arms: shoulder, upper arm, an elbow that bends, forearm, a hand with a thumb
+  const arms = [], fores = [];
   for (const s of [-1, 1]) {
-    const arm = new THREE.Group(); arm.position.set(s * 0.265, 1.1, 0.02); body.add(arm);
-    ball(0.075, top, 0, 0, 0, arm, 12);
-    const up = cap(0.058, 0.2, top, 0, -0.11, -0.11, arm); up.rotation.x = 0.8;
-    const fo = cap(0.05, 0.22, longSleeve ? top : skin, -s * 0.03, -0.25, -0.36, arm); fo.rotation.x = 1.42;
-    const hand = ball(0.058, skin, -s * 0.05, -0.27, -0.54, arm, 12); hand.scale.set(1, 0.7, 1.2);
-    arms.push(arm);
+    const arm = new THREE.Group(); arm.position.set(s * (0.2 * B.sh + 0.03), Y(1.1), 0.02); upper.add(arm);
+    ball(0.07 * L, sleeve === 'none' ? skin : top, 0, 0, 0, arm, 12);
+    const up = cyl(0.058 * L, 0.048 * L, 0.27, sleeve === 'long' ? top : skin, 0, -0.105, -0.105, arm, 12); up.rotation.x = 0.785;
+    if (sleeve === 'short') { const sl = cyl(0.066 * L, 0.064 * L, 0.13, top, 0, -0.05, -0.05, arm, 12); sl.rotation.x = 0.785; }
+    const fore = new THREE.Group(); fore.position.set(0, -0.205, -0.205); arm.add(fore);
+    const fm = sleeve === 'long' ? top : skin;
+    ball(0.05 * L, fm, 0, 0, 0, fore, 10);
+    const fo = cyl(0.048 * L, 0.036 * L, 0.26, fm, -s * 0.015, -0.02, -0.135, fore, 12); fo.rotation.x = 1.42;
+    if (sleeve === 'long') { const cf = cyl(0.04 * L, 0.04 * L, 0.03, fit === 'jacket' ? inner : top, -s * 0.028, -0.038, -0.262, fore, 12); cf.rotation.x = 1.42; }
+    const palm = rbox(0.07, 0.03, 0.08, 0.013, skin, -s * 0.035, -0.045, -0.31, fore); palm.rotation.x = 0.15;
+    const fing = rbox(0.066, 0.024, 0.06, 0.011, skin, -s * 0.035, -0.062, -0.37, fore); fing.rotation.x = 0.5;
+    const th = cap(0.012, 0.03, skin, -s * 0.078, -0.05, -0.33, fore); th.rotation.set(1.3, 0, s * 0.5);
+    arms.push(arm); fores.push(fore);
   }
-  cyl(0.055, 0.062, 0.1, skin, 0, 1.2, 0.01, body, 12);
-  const head = new THREE.Group(); head.position.set(0, 1.385, 0); body.add(head);
+  const head = new THREE.Group(); head.position.set(0, Y(1.395), 0); head.scale.set(0.86, 0.86 / B.h, 0.86); upper.add(head);
   const faces = { idle: faceTexture(skinHex, 'idle'), ow: faceTexture(skinHex, 'ow'), scared: faceTexture(skinHex, 'scared'), happy: faceTexture(skinHex, 'happy') };
   const R = 0.158;
   const headMesh = mesh(new THREE.SphereGeometry(R, 32, 24), new THREE.MeshStandardMaterial({ map: faces.idle, roughness: 0.7 }), 0, 0, 0, head);
-  headMesh.scale.set(0.95, 1.04, 1);
+  headMesh.scale.set(0.92, 1.08, 0.98);
+  { const nose = ball(0.024, skin, 0, -0.022, -(R - 0.004), head, 10); nose.scale.set(0.85, 1, 0.9); }
   for (const s of [-1, 1]) ball(0.035, skin, s * 0.15, -0.01, 0.01, head, 10);
   const style = Math.floor(r() * 7);
   const crop = (cover, tilt, m = hair, extra = 0.012) => { const h = mesh(new THREE.SphereGeometry(R + extra, 26, 16, 0, Math.PI * 2, 0, Math.PI * cover), m, 0, 0.012, 0.012, head); h.rotation.x = tilt; h.scale.set(0.97, 1.05, 1.02); return h; };
@@ -883,10 +935,10 @@ export function makeActor(look) {
   if (bandR) mesh(new THREE.TorusGeometry(bandR, 0.016, 8, 24, Math.PI), cupM, 0, 0, 0.005, head);
   else { const nb = mesh(new THREE.TorusGeometry(R + 0.02, 0.014, 8, 24, Math.PI), cupM, 0, -0.03, 0.01, head); nb.rotation.x = Math.PI / 2; }
   headMesh.userData.dyn = true;
-  for (const part of [chair, body, sit, head, ...arms, ...legs]) fuse(part);
+  for (const part of [chair, body, upper, sit, head, ...arms, ...fores, ...legs, ...shins]) fuse(part);
   g.traverse((o) => { if (o.isMesh) o.castShadow = false; });
   const blob = new THREE.Mesh(BLOB_GEO, BLOB_MAT); blob.rotation.x = -Math.PI / 2; blob.position.y = 0.012; g.add(blob);
-  return { g, chair, pivot, body, head, headMesh, faces, arms, legs, sit, stand, face: 'idle' };
+  return { g, chair, pivot, body, upper, head, headMesh, faces, arms, fores, legs, shins, sit, stand, build: B.k, face: 'idle' };
 }
 export function setFace(a, kind) {
   if (a.face === kind) return;

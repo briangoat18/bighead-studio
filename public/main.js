@@ -484,7 +484,9 @@ function startWalk(d, pts, then = 'sit') {
   d.away = false;
   d.walk = { path, k: 1, ph: 0, then };
 }
-function standPose(a) { a.legs[0].rotation.x = a.legs[1].rotation.x = 0; a.arms[0].rotation.x = a.arms[1].rotation.x = -0.9; a.pivot.position.y = 0.62; }
+function standPose(a) { a.legs[0].rotation.x = a.legs[1].rotation.x = 0; a.shins[0].rotation.x = a.shins[1].rotation.x = 0; a.arms[0].rotation.x = a.arms[1].rotation.x = -0.9; a.fores[0].rotation.x = a.fores[1].rotation.x = -0.5; a.upper.rotation.set(0, 0, 0); a.pivot.position.y = 0.62; }
+// a real stride: knees bend on the way through, elbows swing, shoulders counter the hips
+function stride(a, ph, amt = 0.7) { const sw = Math.sin(ph), cw = Math.cos(ph); a.legs[0].rotation.x = sw * amt; a.legs[1].rotation.x = -sw * amt; a.shins[0].rotation.x = -Math.max(0, cw) * 1.0 - 0.05; a.shins[1].rotation.x = -Math.max(0, -cw) * 1.0 - 0.05; a.arms[0].rotation.x = -0.9 - sw * 0.45; a.arms[1].rotation.x = -0.9 + sw * 0.45; a.fores[0].rotation.x = -0.45 + Math.min(0, sw) * 0.45; a.fores[1].rotation.x = -0.45 + Math.min(0, -sw) * 0.45; a.upper.rotation.set(0.05, sw * 0.09, 0); }
 function seatNow(d) {
   const a = d.actor;
   if ((!d.walk && !d.away) || !a) return;
@@ -492,7 +494,7 @@ function seatNow(d) {
   a.sit.visible = true; a.stand.visible = false;
   d.g.add(a.g); a.g.add(a.chair);
   a.g.position.set(0, 0, 0); a.g.rotation.set(0, 0, 0);
-  a.pivot.position.y = 0.62;
+  a.pivot.position.y = 0.62; a.fores[0].rotation.x = a.fores[1].rotation.x = 0; a.upper.rotation.set(0, 0, 0);
   d.turn = 0;
 }
 function walkStep(d, dt) {
@@ -507,8 +509,7 @@ function walkStep(d, dt) {
   }
   w.ph += dt * 11;
   const sw = Math.sin(w.ph);
-  a.legs[0].rotation.x = sw * 0.7; a.legs[1].rotation.x = -sw * 0.7;
-  a.arms[0].rotation.x = -0.9 - sw * 0.5; a.arms[1].rotation.x = -0.9 + sw * 0.5;
+  stride(a, w.ph);
   a.pivot.position.y = 0.62 + Math.abs(Math.cos(w.ph)) * 0.04;
   a.head.rotation.set(0, 0, 0);
   if (w.k < w.path.length) return;
@@ -526,6 +527,7 @@ function standStep(d, p, t, dt, threatened) {
   a.head.rotation.set(0.08, 0, tilt);
   a.pivot.position.x = threatened ? Math.sin(t * 46) * 0.008 : 0;
   a.arms[0].rotation.x = -0.9 + Math.sin(t * 2.2) * 0.05; a.arms[1].rotation.x = -0.9 - Math.sin(t * 2.2) * 0.05;
+  a.upper.rotation.set(threatened ? -0.08 : Math.sin(t * 1.3) * 0.015, 0, Math.sin(t * 0.7 + d.i) * 0.03); // shifting their weight
   setFace(a, d.slapT > 0 ? 'ow' : threatened || p.morale < 40 ? 'scared' : 'idle');
 }
 const inOffice = () => desks.find((d) => d.actor && (d.away || (d.walk && d.walk.then === 'stand')));
@@ -746,8 +748,7 @@ function sceneStep(dt, t) {
   a.g.position.lerpVectors(CINE_FROM, CINE_TO, u);
   const walking = u > 0 && u < 1, sw = walking ? Math.sin(c.t * 9) : 0;
   a.g.rotation.y = Math.atan2(-(CINE_TO.x - CINE_FROM.x), -(CINE_TO.z - CINE_FROM.z)) + (leaving ? Math.PI : 0);
-  a.legs[0].rotation.x = sw * 0.6; a.legs[1].rotation.x = -sw * 0.6;
-  a.arms[0].rotation.x = -0.9 - sw * 0.4; a.arms[1].rotation.x = -0.9 + sw * 0.4;
+  if (walking) stride(a, c.t * 9, 0.6); else standPose(a);
   a.pivot.position.y = 0.62 + (walking ? Math.abs(Math.cos(c.t * 9)) * 0.03 : 0);
   if (!walking && !leaving) { a.g.rotation.y = Math.atan2(-(camera.position.x - a.g.position.x), -(camera.position.z - a.g.position.z)); a.head.rotation.set(Math.sin(c.t * 5) * 0.04, 0, 0); a.arms[1].rotation.x = -0.9 - Math.max(0, Math.sin(c.t * 2.4)) * 0.5; }
   setFace(a, 'idle');
@@ -1325,6 +1326,12 @@ function frame(nowMs) {
       const speed = p.rush ? 34 : 13;
       a.arms[0].rotation.x = ready ? 0.5 : Math.sin(t * speed) * 0.05;
       a.arms[1].rotation.x = ready ? -1.9 + Math.sin(t * 7) * 0.25 : Math.sin(t * speed + 2) * 0.05; // waves you over when ready
+      // fingers and forearms do the typing, the torso leans in and breathes, and now and then they stretch
+      const cyc = (t * 0.07 + d.i * 0.37) % 1, stretch = !ready && !threatened && !p.rush ? sstep(0.9, 0.93, cyc) * (1 - sstep(0.97, 1, cyc)) : 0;
+      a.fores[0].rotation.x = ready ? 0 : Math.sin(t * speed * 1.7) * 0.09 * (1 - stretch) - stretch * 0.5;
+      a.fores[1].rotation.x = ready ? -0.5 : Math.sin(t * speed * 1.7 + 2.4) * 0.09 * (1 - stretch) - stretch * 0.5;
+      if (stretch) { a.arms[0].rotation.x = a.arms[1].rotation.x = -stretch * 0.5; a.head.rotation.x = -stretch * 0.3; }
+      a.upper.rotation.set((ready ? -0.04 : 0.09) + Math.sin(t * 1.4 + d.i) * 0.012 - stretch * 0.22 + (threatened ? 0.05 : 0), Math.sin(ph / 2) * 0.03 * (1 - stretch), Math.sin(ph / 4) * 0.02);
       if (d.dropT < 1) { d.dropT = Math.min(1, d.dropT + dt / 0.7); const q = d.dropT; a.g.position.y = (1 - q) * (1 - q) * 3.2 + Math.sin(q * Math.PI) * 0.12; a.g.scale.setScalar(0.6 + 0.4 * q); }
       else { a.g.position.y = 0; a.g.scale.setScalar(1); }
       if (p.beat && p.layers >= 1) { const dist = Math.hypot(d.seat.x - me.x, d.seat.z - me.z); if (dist < nearD) { nearD = dist; nearest = p; } }
