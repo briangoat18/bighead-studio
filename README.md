@@ -138,6 +138,15 @@ Producers remember what you did to them and to the people around them, and they 
 * **Lounge couches** in the middle of the floor: press E to sit, look around with the mouse, and press E on the tin on the table for a zyn. Move to get up.
 * **Typing instead of talking:** press F on a producer, type, press Enter. The game says your line out loud in a computer voice and the producer answers. Hold V still works for the real mic.
 
+## Two modes: AI producers and fan mode
+
+Press Tab and pick one under "Who is at the desks".
+
+- **AI producers:** the normal game. Claude agents make the beats. Use it for testing, solo play and regular segments.
+- **Fan mode:** the staff steps out and a live room opens. Desks stay empty until fans join through the join link and send in their own beats (free, or paid seats).
+
+Switching back brings the staff back exactly as they were, with their beats, mood and memory. A fan still at a desk stays until judged.
+
 ## Viewer beats
 
 Viewers can send Bighead their own beats (MP3 or WAV, bounced from FL Studio or anything else) however he likes, for example Discord or email. To bring them into the game:

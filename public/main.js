@@ -455,7 +455,8 @@ async function importBeats(files) {
   if (mode === 'board') renderBoard();
 }
 // Live room: viewers open the join page, type the room code, and their file comes straight here, browser to browser.
-const JOIN_URL = 'https://briangoat18.github.io/bighead-studio/join.html';
+// on the public site the links follow whatever address the game is on, so a custom domain needs no code change
+const JOIN_URL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? 'https://briangoat18.github.io/bighead-studio/join.html' : new URL('join.html', location.href).href.split('?')[0];
 let room = null;
 function openRoom() {
   if (room) return;
@@ -527,7 +528,7 @@ function renderRoom() {
   const el = $('room-info');
   el.className = room ? 'show' : '';
   $('room-open').textContent = room ? 'Live room is open' : 'Open live room';
-  $('room-chip').textContent = room && room.live ? 'Live room ' + room.code : '';
+  $('room-chip').textContent = (state.fan ? 'Fan mode' : '') + (room && room.live ? (state.fan ? ' · ' : 'Live room ') + room.code : '');
   if (!room) return;
   el.innerHTML = '';
   el.append('Room code', Object.assign(document.createElement('b'), { textContent: room.live ? room.code : '.....' }), 'Viewers go here and send in a beat:', Object.assign(document.createElement('code'), { textContent: JOIN_URL + '?room=' + room.code }));
@@ -559,12 +560,20 @@ function roomUpdates() {
 $('room-open').addEventListener('click', openRoom);
 $('subs-import').addEventListener('click', () => $('subs-file').click());
 $('subs-file').addEventListener('change', (e) => { importBeats([...e.target.files]); e.target.value = ''; });
-$('subs-round').addEventListener('click', () => { if (!state.subs) toast('Import some viewer beats first', true); else { act('round', 0); setMode('play'); } });
+async function setFan(fan) {
+  if (!!state.fan === fan) return;
+  await act('mode', 0, { fan });
+  if (fan) { openRoom(); toast('Fan mode. Share the join link on the Tab screen'); } else toast('AI producers are back');
+  sfx('hired'); if (mode === 'board') renderBoard();
+}
+$('mode-ai').addEventListener('click', () => setFan(false));
+$('mode-fan').addEventListener('click', () => setFan(true));
 addEventListener('dragover', (e) => e.preventDefault());
 addEventListener('drop', (e) => { e.preventDefault(); if (e.dataTransfer && e.dataTransfer.files.length) importBeats([...e.dataTransfer.files]); });
 
 function renderBoard() {
   $('subs-count').textContent = state.subs ? state.subs + ' waiting' : '';
+  $('mode-ai').classList.toggle('on', !state.fan); $('mode-fan').classList.toggle('on', !!state.fan);
   $('subs-board').innerHTML = '';
   const line = state.subsList || [];
   if (line.length) $('subs-board').append(Object.assign(document.createElement('div'), { className: 'sub-h', textContent: 'In line for a desk (' + line.length + ')' }));
@@ -578,7 +587,7 @@ function renderBoard() {
   const ro = $('roster'); ro.innerHTML = '';
   for (const p of state.seats) {
     const row = document.createElement('div'); row.className = 'row';
-    if (p.empty) { row.innerHTML = '<div class="n">Empty desk<small>hiring</small></div>'; ro.append(row); continue; }
+    if (p.empty) { row.innerHTML = '<div class="n">Empty desk<small>' + (state.fan ? 'open for a fan' : 'hiring') + '</small></div>'; ro.append(row); continue; }
     const st = p.status === 'reported' ? '<span class="ready">Ready for review</span>' : p.stageName;
     row.innerHTML = `<div class="n"></div><div class="r">Signed ${p.shipped}  Sent back ${p.rejected}  Morale ${Math.round(p.morale)}</div><div class="s">Desk ${String(p.seat + 1).padStart(2, '0')}  ${st}</div><div class="r"></div><div class="bar"><i style="width:${Math.round(p.progress * 100)}%"></i></div>`;
     row.querySelector('.n').append(p.name, Object.assign(document.createElement('small'), { textContent: p.tag + (p.brain === 'claude' ? '' : '  (backup)') }));
@@ -1521,6 +1530,6 @@ function frame(nowMs) {
   requestAnimationFrame(frame);
 }
 
-window.__game = { openRoom, get room() { return room; }, dbgEat(kind, t) { eat = null; pouch.visible = puff.visible = cup.visible = bag.visible = false; startEat(kind); eat.t = t; eat.dur = 1e9; eat.done = 99; }, dbgForm(v) { ballHeld = v === 0; formT = v === 0 ? 0 : 1 - v; hoopBall.visible = v === 0; }, dbgEnd() { eat = null; pouch.visible = puff.visible = cup.visible = bag.visible = false; ballHeld = false; formT = 0; hoopBall.visible = false; }, useSpot, SPOTS, get sitting() { return sitting; }, startScene, get cine() { return cine; }, get ballHeld() { return ballHeld; }, shoot, me, desks, rack, owned, equip, attack, get state() { return state; }, setMode, openViewer, act, get mode() { return mode; }, get target() { return target; }, get weapon() { return weapon; } };
+window.__game = { setFan, openRoom, get room() { return room; }, dbgEat(kind, t) { eat = null; pouch.visible = puff.visible = cup.visible = bag.visible = false; startEat(kind); eat.t = t; eat.dur = 1e9; eat.done = 99; }, dbgForm(v) { ballHeld = v === 0; formT = v === 0 ? 0 : 1 - v; hoopBall.visible = v === 0; }, dbgEnd() { eat = null; pouch.visible = puff.visible = cup.visible = bag.visible = false; ballHeld = false; formT = 0; hoopBall.visible = false; }, useSpot, SPOTS, get sitting() { return sitting; }, startScene, get cine() { return cine; }, get ballHeld() { return ballHeld; }, shoot, me, desks, rack, owned, equip, attack, get state() { return state; }, setMode, openViewer, act, get mode() { return mode; }, get target() { return target; }, get weapon() { return weapon; } };
 equip('fists');
 pull().then(() => { onState(); requestAnimationFrame(frame); });

@@ -85,7 +85,7 @@ export class Studio {
     this.s.firedAt = this.s.firedAt || [];
     this.s.director = null;
     this.s.goal = this.s.goal || { no: 1, base: 0, target: 6 };
-    this.s.subs = this.s.subs || []; this.s.board = this.s.board || [];
+    this.s.subs = this.s.subs || []; this.s.board = this.s.board || []; this.s.bench = this.s.bench || []; this.s.fan = !!this.s.fan;
     this.s.nextDirectorAt = now + 150000;
     this.lastTick = now;
     this.s.seats.forEach((p, i) => {
@@ -125,6 +125,8 @@ export class Studio {
 
   hire(seat) {
     if (this.s.subs.length) return this.hireSub(seat, this.s.subs.shift());
+    const back = this.s.fan ? -1 : this.s.bench.findIndex((x) => x.seat === seat);
+    if (back >= 0) { const x = this.s.bench.splice(back, 1)[0]; if (x.stageEndsAt) x.stageEndsAt += Date.now() - x.benchedAt; this.s.seats[seat] = x; return; }
     const taken = new Set(this.s.seats.filter((p) => p && !p.empty).map((p) => p.name));
     const pool = ROSTER.filter((r) => !taken.has(r.name) && r.name !== this.s.lastGone);
     const r = pool[Math.floor(Math.random() * pool.length)] || ROSTER[0];
@@ -184,12 +186,12 @@ export class Studio {
 
   tick() {
     const now = Date.now();
-    let dirty = this.direct(now);
+    let dirty = this.s.fan ? false : this.direct(now); // no poaching or strikes while the fans are in
     const gap = now - this.lastTick; this.lastTick = now;
     const striking = this.s.director && this.s.director.type === 'strike';
     this.s.seats.forEach((p, i) => {
       if (striking && !p.empty && (p.status === 'working' || p.status === 'revising')) { p.stageEndsAt += gap; return; }
-      if (p.empty) { if (now >= p.hireAt) { this.hire(i); dirty = true; } return; }
+      if (p.empty) { if (now >= p.hireAt && (!this.s.fan || this.s.subs.length)) { this.hire(i); dirty = true; } return; }
       if (p.status !== 'working' && p.status !== 'revising') return;
       if (now < p.stageEndsAt) return;
       if (p.stage === 0 && !p.ready) return; // still waiting on the brain
@@ -376,6 +378,27 @@ export class Studio {
       this.changed();
       return { ok: true };
     }
+    if (type === 'mode') {
+      const fan = !!payload.fan, now = Date.now();
+      if (fan === this.s.fan) return { ok: true };
+      this.s.fan = fan;
+      if (fan) { // the AI staff steps out, exactly as they are, and the desks open up for fans
+        this.s.director = null;
+        this.s.seats.forEach((x, i) => { if (!x.empty && !x.sub) { x.benchedAt = now; this.s.bench.push(x); this.s.seats[i] = { empty: true, hireAt: now + 900 + i * 500 }; } });
+        this.news('Fan mode. The staff stepped out and the desks are open to the fans');
+      } else { // the staff comes back to any desk a fan is not sitting at
+        for (const x of this.s.bench) {
+          if (!this.s.seats[x.seat].empty) continue;
+          if (x.stageEndsAt) x.stageEndsAt += now - x.benchedAt;
+          x.lineAt = 0; this.s.seats[x.seat] = x;
+        }
+        this.s.bench = this.s.bench.filter((x) => this.s.seats[x.seat] !== x); // anyone whose desk a fan still has waits for it
+        this.s.seats.forEach((x, i) => { if (x.empty) x.hireAt = now + 1500 + i * 600; });
+        this.news('The staff is back at their desks');
+      }
+      this.changed();
+      return { ok: true };
+    }
     if (type === 'round') {
       if (!this.s.subs.length) return { ok: false };
       // the staff clocks out and the viewers take every desk they can fill
@@ -490,7 +513,7 @@ export class Studio {
     const now = Date.now();
     return {
       now, stages: STAGES, stats: this.s.stats, events: this.s.events, vault: this.s.vault,
-      subs: this.s.subs.length, subsList: this.s.subs.map((x) => ({ name: x.name, title: x.title })), board: this.s.board,
+      fan: this.s.fan, subs: this.s.subs.length, subsList: this.s.subs.map((x) => ({ name: x.name, title: x.title })), board: this.s.board,
       goal: { no: this.s.goal.no, target: this.s.goal.target, got: this.s.stats.shipped - this.s.goal.base }, scene: this.s.scene || null, rival: RIVAL,
       money: this.s.money, upgrades: this.s.upgrades, director: this.s.director, news: this.s.news || null, queue: this.s.queue, shop: SHOP,
       ai: !!this.brain,
