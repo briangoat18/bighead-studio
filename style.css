@@ -204,3 +204,12 @@ body.phone #phone { display: flex; position: fixed; inset: 0; z-index: 999; flex
 #start-btn { padding: 14px 26px; text-align: left; }
 #start-join { font: 800 15px inherit; letter-spacing: .16em; text-transform: uppercase; padding: 14px 26px; border: 1px solid var(--hot); background: #2a0a0e; color: #fff; text-decoration: none; }
 #start-join:hover { background: var(--hot); }
+#v-deck { display: flex; align-items: center; gap: 10px; padding: 12px 18px; background: #14090b; border-top: 1px solid var(--line); }
+#v-deck button { font: 800 13px inherit; letter-spacing: .08em; padding: 10px 14px; border: 1px solid var(--line); background: #24100f; color: #fff; cursor: pointer; }
+#v-deck button:hover { border-color: var(--hot); }
+#v-deck #d-play { min-width: 108px; background: var(--mint); color: #06140e; border-color: var(--mint); font-size: 15px; }
+#v-deck #d-play.on { background: var(--hot); color: #fff; border-color: var(--hot); }
+#v-deck span { font: 700 13px ui-monospace, Menlo, monospace; color: #d9cfd0; min-width: 38px; text-align: center; }
+#v-deck .vol { min-width: 0; font-size: 11px; letter-spacing: .1em; opacity: .7; margin-left: 6px; }
+#d-seek { flex: 1; accent-color: var(--hot); cursor: pointer; } #d-vol { width: 90px; accent-color: var(--cream); }
+#v-deck.loop #d-rw, #v-deck.loop #d-ff { display: none; }

@@ -227,7 +227,7 @@ export const clips = new Map();
 export async function loadClip(id, file) { const buf = await audio().decodeAudioData(await file.arrayBuffer()); clips.set(id, buf); return buf; }
 export class Player {
   constructor() { this.bus = null; this.timer = null; this.beat = null; this.layers = 4; }
-  play(beat, { layers = 4, volume = 1, muffle = false } = {}) {
+  play(beat, { layers = 4, volume = 1, muffle = false, offset = 0, loop = true } = {}) {
     this.stop();
     const c = audio();
     this.bus = makeBus(c, master);
@@ -236,10 +236,11 @@ export class Player {
     this.beat = beat; this.layers = layers; this.key = beat.id + ':' + layers;
     if (beat.clip) { // an imported audio file: just loop it
       const buf = clips.get(beat.clip);
-      this.loopLen = buf ? buf.duration : 4; this.next = this.startedAt = c.currentTime + 0.08;
-      if (buf) { this.src = c.createBufferSource(); this.src.buffer = buf; this.src.loop = true; const gn = c.createGain(); gn.gain.value = 0.8; this.src.connect(gn).connect(this.bus.input); this.src.start(this.next); }
+      this.loopLen = buf ? buf.duration : 4; this.next = c.currentTime + 0.08; offset = Math.max(0, Math.min(offset, this.loopLen - 0.05)); this.startedAt = this.next - offset; this.once = !loop;
+      if (buf) { this.src = c.createBufferSource(); this.src.buffer = buf; this.src.loop = loop; const me = this.src; if (!loop) me.onended = () => { if (this.src === me) { this.src = null; this.stop(); this.ended = true; } }; const gn = c.createGain(); gn.gain.value = 0.8; this.src.connect(gn).connect(this.bus.input); this.src.start(this.next, offset); }
       return;
     }
+    this.once = false;
     this.loopLen = beat.bars * 16 * (60 / beat.bpm / 4);
     this.next = c.currentTime + 0.08;
     this.startedAt = this.next;
@@ -254,8 +255,9 @@ export class Player {
   position() {
     if (!this.bus) return 0;
     const t = audio().currentTime - this.startedAt;
-    return t < 0 ? 0 : (t % this.loopLen) / this.loopLen;
+    return t < 0 ? 0 : this.once ? Math.min(1, t / this.loopLen) : (t % this.loopLen) / this.loopLen;
   }
+  time() { return this.position() * (this.loopLen || 0); }
   get playing() { return !!this.bus; }
   stop() {
     if (this.timer) clearInterval(this.timer);
