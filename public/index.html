@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Beat Office</title>
+<link rel="stylesheet" href="style.css">
+<script type="importmap">{"imports":{"three":"./vendor/three.module.js"}}</script>
+</head>
+<body>
+<canvas id="scene"></canvas>
+
+<div id="hud">
+  <div id="hud-left">
+    <div id="label-name">BIGHEAD MUSIC GROUP</div>
+    <div id="stats"></div>
+  </div>
+  <div id="hud-right">
+    <div id="brain-chip"></div>
+    <div id="waiting"></div>
+    <div id="goal-chip"></div>
+    <div id="run-chip"></div>
+    <div id="chat-chip"></div>
+  </div>
+</div>
+
+<div id="crosshair"></div>
+<div id="weapon"></div>
+<div id="mic"></div>
+<div id="event"></div>
+<div id="alarm"></div>
+<div id="cine"><div class="bar top"></div><div class="bar bot"><div id="cine-name"></div><div id="cine-line"></div><div class="skip">Enter to skip</div></div></div>
+<div id="subtitle"></div>
+<div id="prompt"></div>
+<div id="toast"></div>
+
+<div id="start" class="overlay show">
+  <div class="start-card">
+    <div class="eyebrow">Studio floor</div>
+    <img id="start-logo" src="brand/logo.png" alt="Bighead Music Group">
+    <h1 id="start-title">BIGHEAD MUSIC GROUP</h1>
+    <p class="lede">You are the CEO. Eight producers are making beats right now. Walk the floor, listen in, sign the hits, and yell at the rest on your mic. The weapon wall is on your left for when you crash out.</p>
+    <div class="keys">
+      <div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd><span>Walk</span></div>
+      <div><kbd>Shift</kbd><span>Run</span></div>
+      <div><kbd>Mouse</kbd><span>Look</span></div>
+      <div><kbd>E</kbd><span>Inspect a beat, grab a weapon</span></div>
+      <div><kbd>Hold V</kbd><span>Talk on your mic</span></div>
+      <div><kbd>F</kbd><span>Type it, spoken for you</span></div>
+      <div><kbd>Click</kbd><span>Slap or swing</span></div>
+      <div><kbd>X</kbd><span>Fire politely</span></div>
+      <div><kbd>B</kbd><span>Scrap it, new beat</span></div>
+      <div><kbd>0</kbd> to <kbd>4</kbd><span>Weapons</span></div>
+      <div><kbd>Tab</kbd><span>Roster and vault</span></div>
+      <div><kbd>M</kbd> <kbd>N</kbd><span>Mute desks, voices</span></div>
+      <div><kbd>P</kbd><span>Graphics high or fast</span></div>
+      <div><kbd>K</kbd><span>Pay when someone asks</span></div>
+      <div><kbd>[</kbd> <kbd>C</kbd><span>Clip recorder, save clip</span></div>
+    </div>
+    <button id="start-btn">Walk in</button>
+    <div class="fine" id="start-fine"></div>
+  </div>
+</div>
+
+<div id="viewer" class="overlay">
+  <div class="sheet">
+    <div class="sheet-head">
+      <div id="v-crumb"></div>
+      <div id="v-live"></div>
+    </div>
+    <div class="sheet-main">
+      <canvas id="roll" width="1100" height="600"></canvas>
+      <div class="side">
+        <div id="v-tag" class="tag"></div>
+        <div id="v-title"></div>
+        <div id="v-sub"></div>
+        <div class="rule"></div>
+        <div id="v-status"></div>
+        <div id="v-date"></div>
+        <dl id="v-facts"></dl>
+        <div id="v-morale"><span>Morale</span><div class="bar"><i></i></div></div>
+      </div>
+    </div>
+    <div id="v-note"></div>
+    <div id="v-chat"></div>
+    <div class="sheet-foot" id="v-keys"></div>
+  </div>
+</div>
+
+<div id="talk" class="overlay">
+  <div class="talk-card">
+    <div class="eyebrow" id="talk-who"></div>
+    <input id="talk-input" maxlength="300" autocomplete="off" placeholder="Type it and it gets said out loud for you">
+    <div id="talk-chips"></div>
+    <div class="fine"><kbd>Enter</kbd> Send <kbd>Esc</kbd> Never mind</div>
+  </div>
+</div>
+
+<div id="arcade" class="overlay"><div class="cab"><canvas id="pong" width="640" height="480"></canvas><div class="cabkeys"><span><kbd>W</kbd><kbd>S</kbd> or mouse to move</span><span>First to 5</span><span><kbd>E</kbd> Walk away</span></div></div></div>
+<div id="shop" class="overlay"><div class="talk-card"><div class="eyebrow">Label laptop</div><div id="shop-money"></div><div id="shop-list"></div><div class="fine"><kbd>E</kbd> Close</div></div></div>
+<div id="call" class="overlay"><div class="talk-card"><div class="eyebrow">Intercom. Who do you want in your office?</div><div id="call-list"></div><div class="fine"><kbd>E</kbd> Never mind</div></div></div>
+<div id="card" class="overlay"><div class="card-wrap"><canvas id="card-canvas" width="1200" height="675"></canvas><div class="card-btns"><button class="mini" id="card-save">Save image</button><button class="mini" id="card-tape">Download the tape</button><button class="mini" id="card-close">Close</button></div></div></div>
+<div id="board" class="overlay">
+  <div class="board-card">
+    <div class="board-col">
+      <div class="eyebrow">Roster</div>
+      <div id="roster"></div>
+    </div>
+    <div class="board-col">
+      <div class="eyebrow">The vault <span id="vault-count"></span></div>
+      <div id="vault"></div>
+    </div>
+    <div class="fine board-fine"><span class="tw">Twitch chat <input id="tw-input" maxlength="25" autocomplete="off" placeholder="channel name"> <button class="mini" id="tw-btn">Connect</button></span> <kbd>Tab</kbd> Back to the floor</div>
+  </div>
+</div>
+
+<script type="module" src="main.js"></script>
+</body>
+</html>
