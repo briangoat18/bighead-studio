@@ -87,11 +87,12 @@ export class Studio {
     this.s.firedAt = this.s.firedAt || [];
     this.s.director = null;
     this.s.goal = this.s.goal || { no: 1, base: 0, target: 6 };
-    this.s.subs = this.s.subs || []; this.s.board = this.s.board || []; this.s.bench = this.s.bench || []; this.s.fan = !!this.s.fan;
+    this.s.subs = []; this.s.board = this.s.board || []; this.s.bench = this.s.bench || []; this.s.fan = !!this.s.fan;
     this.s.nextDirectorAt = now + 150000;
     this.lastTick = now;
     this.s.seats.forEach((p, i) => {
       if (!p) this.s.seats[i] = { empty: true, hireAt: now + 600 * i };
+      else if (p.sub) this.s.seats[i] = { empty: true, hireAt: now + 600 * i }; // a fan's audio lives in the open game tab, so after a restart their desk is free again
       else if (!p.empty && p.status !== 'reported') this.startBeat(p, 'new'); // resume after a restart
     });
   }
@@ -123,7 +124,7 @@ export class Studio {
     this.speak(p, ['Boss, I sent this in myself. Please listen.', 'This is my best one. Be honest.', 'I made this in my bedroom. It is a hit.', 'Thank you for the chance. Press play.'][Math.floor(Math.random() * 4)]);
     this.event('hired', p, p.line);
   }
-  score(p, result) { this.s.board.unshift({ name: p.name, title: p.beat ? p.beat.title : '', clip: p.beat ? p.beat.clip : '', result, at: Date.now() }); if (this.s.board.length > 40) this.s.board.pop(); }
+  score(p, result) { this.s.board.unshift({ name: p.name, title: p.beat ? p.beat.title : p.lastTitle || '', clip: p.beat ? p.beat.clip : p.lastClip || '', result, at: Date.now() }); if (this.s.board.length > 40) this.s.board.pop(); }
 
   hire(seat) {
     if (this.s.subs.length) return this.hireSub(seat, this.s.subs.shift());
@@ -148,7 +149,7 @@ export class Studio {
   }
 
   startBeat(p, mode, feedback = '') {
-    if (p.sub) { p.beat = null; p.status = 'waiting'; p.ready = false; return; } // a signed viewer keeps the desk and can send another beat
+    if (p.sub) { if (p.beat) { p.lastClip = p.beat.clip; p.lastTitle = p.beat.title; } p.beat = null; p.status = 'waiting'; p.ready = false; return; } // a signed viewer keeps the desk and can send another beat
     const prev = p.beat;
     const job = ++p.job || (p.job = 1);
     p.status = mode === 'revise' ? 'revising' : 'working';
@@ -369,6 +370,10 @@ export class Studio {
       }
       this.s.director = null; this.s.nextDirectorAt = Date.now() + 150000 + Math.random() * 120000;
       this.changed();
+      return { ok: true };
+    }
+    if (type === 'flush') { // the game tab was reloaded: fan audio and connections are gone, so their desks and the line are cleared
+      this.s.subs = []; this.s.seats.forEach((x, i) => { if (!x.empty && x.sub) this.s.seats[i] = { empty: true, hireAt: Date.now() + 900 }; }); this.changed();
       return { ok: true };
     }
     if (type === 'submit') {

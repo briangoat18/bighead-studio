@@ -265,3 +265,11 @@ Change the name on the wall by opening
 The `public` folder also runs with no server at all. Upload just that folder
 to any static host (GitHub Pages, Netlify) and it plays in the browser with the
 backup generator and canned replies, so there is no AI bill for visitors.
+
+## Accounts (optional, for the public site)
+
+The `backend` folder is a small accounts server for the public site. It is not needed to play from this folder.
+
+It keeps fan accounts (email and password), the studio owner's live room, and who is in line. With it on, only the owner's account can open a live session, fans sign in once and are remembered for 90 days, each fan's record (signed, sent home, fired) follows them, and a reload of the owner's game tab brings the same room back while fans reconnect on their own.
+
+It has nothing to install: Node 24 with its built in web server and SQLite. Settings are environment variables: `ADMIN_EMAILS` (who may run sessions), `DATA_DIR` (where the database file lives, on a persistent volume), and `ALLOWED_ORIGINS`. The site finds the server through `LIVE_API` in `public/account.js`. Payments are still checked by hand.
