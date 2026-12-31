@@ -2,6 +2,7 @@ import {
   THREE, HX, HZ, LOBBY, OFFICE_Z1, M, scene, overlay, camera, bake, onQualityDrop, cycleSkin, discoMats, canvas, render, setQuality, getQuality, boxes, textTexture, fitText,
   H, buildWorld, buildVault, buildDesk, buildRack, makeActor, setFace, makeWeapon, makeHand, curlHand, WEAPONS,
 } from './world.js';
+import { clean } from './shared/clean.js';
 import { clips, loadClip, Player, exportWav, exportSong, exportTape, audioStream, download, sfx, audio } from './audio.js';
 import { connectTwitch } from './twitch.js';
 import { Studio } from './shared/studio.js';
@@ -119,7 +120,7 @@ function drawSign(d, p) {
     if (p.empty) { g.fillStyle = '#ff6a3d'; g.font = '800 60px system-ui'; g.fillText('NOW HIRING', w / 2, h / 2); return; }
     g.fillStyle = '#fff'; g.font = '800 72px system-ui'; g.fillText(p.name, w / 2, 64);
     g.fillStyle = p.status === 'reported' ? '#f4c95d' : '#b9c3e0'; g.font = '600 38px system-ui';
-    g.fillText(p.status === 'reported' ? 'Beat ready for review' : p.tag, w / 2, 132);
+    g.fillText(p.status === 'reported' ? 'Beat ready for review' : p.status === 'waiting' ? 'Signed. Picking the next one' : p.tag, w / 2, 132);
   });
 }
 
@@ -466,7 +467,7 @@ function openRoom() {
   if (!window.Peer) { toast('Live rooms need an internet connection', true); return; }
   const code = [...Array(5)].map(() => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[Math.floor(Math.random() * 32)]).join('');
   const peer = new window.Peer('bhstudio-' + code);
-  room = { code, peer, conns: new Map(), seated: new Set(), told: new Set(), live: false, people: 0, door: [], mods: new Set(), modKey: [...Array(12)].map(() => 'abcdefghijkmnpqrstuvwxyz23456789'[Math.floor(Math.random() * 31)]).join(''), sent: '' };
+  room = { code, peer, conns: new Map(), seated: new Set(), told: new Set(), live: false, people: 0, door: [], mods: new Set(), byPid: new Map(), modKey: [...Array(12)].map(() => 'abcdefghijkmnpqrstuvwxyz23456789'[Math.floor(Math.random() * 31)]).join(''), sent: '' };
   peer.on('open', () => { room.live = true; toast('Live room ' + code + ' is open'); sfx('hired'); renderRoom(); });
   peer.on('error', (e) => { if (!room.live) { toast('Could not open a live room. Try again', true); room = null; renderRoom(); } });
   peer.on('disconnected', () => { try { peer.reconnect(); } catch (e) { /* closed */ } });
@@ -482,13 +483,19 @@ function openRoom() {
     let meta = null, parts = [], got = 0;
     conn.on('open', () => { const d = doorCfg(); conn.send({ type: 'hello', price: d.price, link: d.link }); });
     conn.on('data', async (d) => {
+      if (d && d.type === 'say') { const pid = pidOf(conn); if (pid != null) act('vsay', pid, { text: String(d.text || '') }); return; }
       if (d && d.type === 'beat') { meta = d; parts = []; got = 0; return; }
       if (d && d.type === 'end' && meta) {
         const m = meta; meta = null;
         const id = 'clip' + Date.now().toString(36) + Math.floor(Math.random() * 1e4);
         try {
           const buf = await loadClip(id, new Blob(parts, { type: m.mime || 'audio/mpeg' }));
-          const entry = { id, conn, name: String(m.name || 'Viewer').slice(0, 20), title: String(m.title || 'Untitled').slice(0, 40), paidAs: String(m.paidAs || '').slice(0, 40), seconds: Math.round(buf.duration) };
+          const pid = pidOf(conn);
+          if (pid != null) { // already at a desk: this is their next beat, no door, no line
+            await act('resubmit', pid, { title: String(m.title || 'Untitled'), clip: id, seconds: Math.round(buf.duration) });
+            room.conns.set(id, conn); toast(clean(String(m.name || 'A viewer').slice(0, 20)) + ' sent another beat'); sfx('ready'); parts = []; return;
+          }
+          const entry = { id, conn, name: clean(String(m.name || 'Viewer').slice(0, 20)), title: clean(String(m.title || 'Untitled').slice(0, 40)), paidAs: clean(String(m.paidAs || '').slice(0, 40)), seconds: Math.round(buf.duration) };
           if (doorCfg().price > 0) { // paid seats: they wait at the door until someone checks the payment
             if (room.door.length >= 60) throw new Error('full');
             room.door.push(entry); conn.send({ type: 'door' });
@@ -554,8 +561,24 @@ function renderRoom() {
   pushMods();
 }
 // tell each viewer when they get a desk and what the verdict was
+function pidOf(conn) { for (const [pid, c] of room.byPid) if (c === conn && state.seats.some((p) => p.id === pid)) return pid; return null; }
+// seated viewers watch the room from their chair: send them who is where, what is being said, and where the boss is
+let feedAt = 0;
+function roomFeed(nowMs) {
+  if (!room || !room.byPid.size || nowMs - feedAt < 110) return;
+  feedAt = nowMs;
+  const s = state.seats.map((p) => (p.empty ? 0 : [p.name, p.look, p.sub ? 1 : 0, p.status, p.line || '', p.lineAt || 0]));
+  for (const [pid, c] of room.byPid) {
+    const mine = state.seats.findIndex((p) => p.id === pid);
+    if (mine < 0) { room.byPid.delete(pid); continue; }
+    try { c.send({ type: 'w', you: mine, b: [+me.x.toFixed(2), +me.z.toFixed(2), +me.yaw.toFixed(2), weapon, sitting ? 1 : 0], s }); } catch (e) { /* left */ }
+  }
+}
+setInterval(() => roomFeed(performance.now()), 60); // on a timer, so fans keep getting the room even if this tab is briefly in the background
+function roomFx(k, seat) { if (room) for (const c of room.byPid.values()) try { c.send({ type: 'fx', k, seat }); } catch (e) { /* left */ } }
 function roomUpdates() {
   if (!room) return;
+  for (const p of state.seats) if (p.sub && p.beat && room.conns.has(p.beat.clip)) room.byPid.set(p.id, room.conns.get(p.beat.clip));
   pushMods();
   for (const p of state.seats) if (p.sub && p.beat && room.conns.has(p.beat.clip) && !room.seated.has(p.beat.clip)) { room.seated.add(p.beat.clip); try { room.conns.get(p.beat.clip).send({ type: 'seated' }); } catch (e) { /* left */ } }
   for (const r of state.board) if (r.clip && room.conns.has(r.clip) && !room.told.has(r.clip)) { room.told.add(r.clip); try { room.conns.get(r.clip).send({ type: 'result', result: r.result }); } catch (e) { /* left */ } }
@@ -1061,6 +1084,7 @@ function swingLands() {
   if (!target) return;
   const d = target, p = state.seats[d.i];
   if (!p || p.empty || !d.actor) return;
+  roomFx(weapon, d.i);
   if (weapon === 'fists') { sfx('slap'); d.slapT = 0.0001; pop(headPos(d), 'SLAP!', '#fff3c4'); me.shake = 0.12; act('slap', p.id); }
   else if (weapon === 'chicken') { sfx('squeak'); d.slapT = 0.0001; pop(headPos(d), 'SQUEAK!', '#f7d038'); me.shake = 0.1; act('slap', p.id, { how: 'chicken' }); }
   else { sfx(weapon === 'pan' ? 'clang' : 'bonk'); knockOut(d); }
