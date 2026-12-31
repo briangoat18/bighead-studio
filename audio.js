@@ -1,0 +1,382 @@
+// Sound engine. Every drum and synth is made from scratch with Web Audio,
+// so there are no sample files to ship. The same code renders live playback
+// and WAV exports.
+
+import { DRUMS, midiToFreq } from './shared/beat.js';
+
+let ctx = null;
+let master = null;
+const noiseCache = new WeakMap();
+const reverbCache = new WeakMap();
+
+export function audio() {
+  if (!ctx) {
+    ctx = new (window.AudioContext || window.webkitAudioContext)();
+    master = buildMaster(ctx, ctx.destination);
+  }
+  if (ctx.state === 'suspended') ctx.resume();
+  return ctx;
+}
+
+function noise(c) {
+  let b = noiseCache.get(c);
+  if (!b) {
+    b = c.createBuffer(1, c.sampleRate * 1.5, c.sampleRate);
+    const d = b.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    noiseCache.set(c, b);
+  }
+  return b;
+}
+function impulse(c) {
+  let b = reverbCache.get(c);
+  if (!b) {
+    const len = Math.floor(c.sampleRate * 1.8);
+    b = c.createBuffer(2, len, c.sampleRate);
+    for (let ch = 0; ch < 2; ch++) {
+      const d = b.getChannelData(ch);
+      for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2.6);
+    }
+    reverbCache.set(c, b);
+  }
+  return b;
+}
+
+function buildMaster(c, dest) {
+  const comp = c.createDynamicsCompressor();
+  comp.threshold.value = -18; comp.ratio.value = 5; comp.attack.value = 0.004; comp.release.value = 0.16;
+  const out = c.createGain();
+  out.gain.value = 0.62;
+  comp.connect(out).connect(dest);
+  return comp;
+}
+
+// A bus is one beat's private mixer: dry path plus a reverb send.
+function makeBus(c, dest) {
+  const input = c.createGain();
+  const wet = c.createGain();
+  const verb = c.createConvolver();
+  verb.buffer = impulse(c);
+  const verbGain = c.createGain();
+  verbGain.gain.value = 0.22;
+  const tone = c.createBiquadFilter();
+  tone.type = 'lowpass'; tone.frequency.value = 20000;
+  const out = c.createGain();
+  input.connect(tone);
+  wet.connect(verb).connect(verbGain).connect(tone);
+  tone.connect(out).connect(dest);
+  return { input, wet, tone, out };
+}
+
+function env(c, t, peak, attack, decay) {
+  const g = c.createGain();
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(peak, t + attack);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + attack + decay);
+  return g;
+}
+function noiseHit(c, bus, t, { type, freq, q = 1, peak, decay, wet = 0 }) {
+  const src = c.createBufferSource();
+  src.buffer = noise(c);
+  const f = c.createBiquadFilter();
+  f.type = type; f.frequency.value = freq; f.Q.value = q;
+  const g = env(c, t, peak, 0.001, decay);
+  src.connect(f).connect(g).connect(bus.input);
+  if (wet) { const w = c.createGain(); w.gain.value = wet; g.connect(w).connect(bus.wet); }
+  src.start(t, Math.random() * 0.5); src.stop(t + decay + 0.05);
+}
+function tone(c, bus, t, { type = 'sine', freq, to, sweep = 0.05, peak, attack = 0.002, decay, wet = 0, dest }) {
+  const o = c.createOscillator();
+  o.type = type;
+  o.frequency.setValueAtTime(freq, t);
+  if (to) o.frequency.exponentialRampToValueAtTime(to, t + sweep);
+  const g = env(c, t, peak, attack, decay);
+  o.connect(g).connect(dest || bus.input);
+  if (wet) { const w = c.createGain(); w.gain.value = wet; g.connect(w).connect(bus.wet); }
+  o.start(t); o.stop(t + attack + decay + 0.05);
+  return o;
+}
+
+const DRUM = {
+  kick(c, bus, t, v) {
+    tone(c, bus, t, { freq: 160, to: 46, sweep: 0.09, peak: 0.95 * v, decay: 0.32 });
+    noiseHit(c, bus, t, { type: 'highpass', freq: 3000, peak: 0.12 * v, decay: 0.012 });
+  },
+  snare(c, bus, t, v) {
+    noiseHit(c, bus, t, { type: 'bandpass', freq: 2200, q: 0.7, peak: 0.55 * v, decay: 0.17, wet: 0.5 });
+    tone(c, bus, t, { type: 'triangle', freq: 230, to: 170, peak: 0.35 * v, decay: 0.1 });
+  },
+  clap(c, bus, t, v) {
+    for (let i = 0; i < 3; i++) noiseHit(c, bus, t + i * 0.011, { type: 'bandpass', freq: 1400, q: 1.2, peak: 0.4 * v, decay: 0.03 });
+    noiseHit(c, bus, t + 0.03, { type: 'bandpass', freq: 1400, q: 1.0, peak: 0.5 * v, decay: 0.16, wet: 0.7 });
+  },
+  hat(c, bus, t, v) { noiseHit(c, bus, t, { type: 'highpass', freq: 8200, peak: 0.2 * v, decay: 0.035 }); },
+  openhat(c, bus, t, v) { noiseHit(c, bus, t, { type: 'highpass', freq: 7000, peak: 0.18 * v, decay: 0.28 }); },
+  perc(c, bus, t, v) {
+    tone(c, bus, t, { type: 'triangle', freq: 900, to: 620, sweep: 0.03, peak: 0.3 * v, decay: 0.07, wet: 0.4 });
+    noiseHit(c, bus, t, { type: 'bandpass', freq: 3000, q: 3, peak: 0.12 * v, decay: 0.02 });
+  },
+  cowbell(c, bus, t, v) {
+    const f = c.createBiquadFilter();
+    f.type = 'bandpass'; f.frequency.value = 900; f.Q.value = 1.5;
+    f.connect(bus.input);
+    tone(c, bus, t, { type: 'square', freq: 587, peak: 0.2 * v, decay: 0.22, dest: f });
+    tone(c, bus, t, { type: 'square', freq: 845, peak: 0.2 * v, decay: 0.22, dest: f });
+  },
+};
+
+let shaperCurve = null;
+function bass808(c, bus, t, midi, dur) {
+  if (!shaperCurve) {
+    shaperCurve = new Float32Array(1024);
+    for (let i = 0; i < 1024; i++) { const x = (i / 512 - 1) * 2.2; shaperCurve[i] = Math.tanh(x); }
+  }
+  const f = midiToFreq(midi);
+  const o = c.createOscillator();
+  o.type = 'sine';
+  o.frequency.setValueAtTime(f * 2.4, t);
+  o.frequency.exponentialRampToValueAtTime(f, t + 0.035);
+  const sh = c.createWaveShaper();
+  sh.curve = shaperCurve;
+  const g = c.createGain();
+  const hold = Math.max(0.12, dur);
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(0.75, t + 0.006);
+  g.gain.setValueAtTime(0.75, t + hold * 0.6);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + hold + 0.12);
+  const post = c.createGain();
+  post.gain.value = 0.62;
+  o.connect(g).connect(sh).connect(post).connect(bus.input);
+  o.start(t); o.stop(t + hold + 0.2);
+}
+
+function synth(c, bus, sound, t, midi, dur, vel = 1) {
+  const f = midiToFreq(midi);
+  const g = c.createGain();
+  const wet = c.createGain();
+  g.connect(bus.input); g.connect(wet).connect(bus.wet);
+  const osc = (type, freq, detune = 0) => { const o = c.createOscillator(); o.type = type; o.frequency.value = freq; o.detune.value = detune; return o; };
+  const shape = (a, peak, d, sustain = 0.0001, rel = 0.08) => {
+    const end = Math.max(a + 0.02, Math.min(dur, d));
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(peak * vel, t + a);
+    if (sustain > 0.001) { g.gain.exponentialRampToValueAtTime(peak * vel * sustain, t + a + 0.12); g.gain.setValueAtTime(peak * vel * sustain, t + Math.max(a + 0.13, dur)); g.gain.exponentialRampToValueAtTime(0.0001, t + Math.max(a + 0.13, dur) + rel); return Math.max(a + 0.13, dur) + rel; }
+    g.gain.exponentialRampToValueAtTime(0.0001, t + a + Math.max(end, d));
+    return a + Math.max(end, d);
+  };
+  let life, nodes = [];
+  if (sound === 'bell') {
+    const car = osc('sine', f), mod = osc('sine', f * 3.5), mg = c.createGain();
+    mg.gain.setValueAtTime(f * 2.2, t); mg.gain.exponentialRampToValueAtTime(f * 0.05, t + 0.6);
+    mod.connect(mg).connect(car.frequency); car.connect(g);
+    wet.gain.value = 0.9; life = shape(0.003, 0.2, 0.9); nodes = [car, mod];
+  } else if (sound === 'pluck') {
+    const o = osc('sawtooth', f), lp = c.createBiquadFilter();
+    lp.type = 'lowpass'; lp.Q.value = 3;
+    lp.frequency.setValueAtTime(Math.min(9000, f * 9), t); lp.frequency.exponentialRampToValueAtTime(Math.max(200, f * 1.2), t + 0.22);
+    o.connect(lp).connect(g); wet.gain.value = 0.5; life = shape(0.003, 0.22, 0.3); nodes = [o];
+  } else if (sound === 'keys') {
+    const a = osc('triangle', f), b = osc('sine', f * 2), bg = c.createGain();
+    bg.gain.value = 0.25; a.connect(g); b.connect(bg).connect(g);
+    wet.gain.value = 0.6; life = shape(0.005, 0.26, 0.75); nodes = [a, b];
+  } else if (sound === 'pad') {
+    const a = osc('sawtooth', f, -9), b = osc('sawtooth', f, 9), lp = c.createBiquadFilter();
+    lp.type = 'lowpass'; lp.frequency.value = Math.min(2400, f * 4); lp.Q.value = 0.5;
+    a.connect(lp); b.connect(lp); lp.connect(g);
+    wet.gain.value = 1.0; life = shape(0.12, 0.075, 0, 0.85, 0.35); nodes = [a, b];
+  } else if (sound === 'lead') {
+    const a = osc('square', f), b = osc('sawtooth', f, 12), lp = c.createBiquadFilter();
+    lp.type = 'lowpass'; lp.frequency.value = Math.min(6000, f * 6); lp.Q.value = 2;
+    a.connect(lp); b.connect(lp); lp.connect(g);
+    wet.gain.value = 0.45; life = shape(0.006, 0.11, 0, 0.7, 0.06); nodes = [a, b];
+  } else { // flute
+    const o = osc('sine', f), lfo = osc('sine', 5.2), lg = c.createGain(), h = osc('sine', f * 2), hg = c.createGain();
+    lg.gain.value = f * 0.008; lfo.connect(lg).connect(o.frequency); hg.gain.value = 0.12;
+    o.connect(g); h.connect(hg).connect(g);
+    wet.gain.value = 0.9; life = shape(0.04, 0.26, 0, 0.85, 0.12); nodes = [o, lfo, h];
+  }
+  for (const n of nodes) { n.start(t); n.stop(t + life + 0.1); }
+}
+
+// Schedules one pass of the loop starting at t0. layers: 1 drums, 2 +bass, 3 and up everything.
+export function scheduleLoop(c, bus, beat, t0, layers = 4, parts = null) {
+  const on = parts || { d: layers >= 1, b: layers >= 2, m: layers >= 3 };
+  const step = 60 / beat.bpm / 4;
+  const total = beat.bars * 16;
+  const at = (i) => t0 + i * step + (i % 2 ? beat.swing * step : 0);
+  if (on.d) for (const name of DRUMS) {
+    const row = beat.drums[name];
+    for (let i = 0; i < total; i++) {
+      const ch = row[i];
+      if (ch === '.') continue;
+      if (ch === 'r') { DRUM[name](c, bus, at(i), 0.8); DRUM[name](c, bus, at(i) + step / 2, 0.65); }
+      else DRUM[name](c, bus, at(i), ch === 'X' ? 1.15 : 0.9);
+    }
+  }
+  if (on.b) for (const [s, m, len] of beat.bass) bass808(c, bus, at(s), m, len * step);
+  if (on.m) {
+    for (const [s, m, len] of beat.melody.notes) synth(c, bus, beat.melody.sound, at(s), m, len * step);
+    for (const [s, ms, len] of beat.chords.notes) for (const m of ms) synth(c, bus, beat.chords.sound, at(s), m, len * step, 0.7);
+  }
+  return total * step;
+}
+
+// Live looping player.
+export class Player {
+  constructor() { this.bus = null; this.timer = null; this.beat = null; this.layers = 4; }
+  play(beat, { layers = 4, volume = 1, muffle = false } = {}) {
+    this.stop();
+    const c = audio();
+    this.bus = makeBus(c, master);
+    this.bus.out.gain.value = volume;
+    this.bus.tone.frequency.value = muffle ? 1800 : 20000;
+    this.beat = beat; this.layers = layers; this.key = beat.id + ':' + layers;
+    this.loopLen = beat.bars * 16 * (60 / beat.bpm / 4);
+    this.next = c.currentTime + 0.08;
+    this.startedAt = this.next;
+    const pump = () => {
+      while (this.next < c.currentTime + 0.6) { scheduleLoop(c, this.bus, this.beat, this.next, this.layers); this.next += this.loopLen; }
+    };
+    pump();
+    this.timer = setInterval(pump, 150);
+  }
+  setVolume(v) { if (this.bus) this.bus.out.gain.setTargetAtTime(v, audio().currentTime, 0.08); }
+  // 0..1 position in the loop, for the playhead
+  position() {
+    if (!this.bus) return 0;
+    const t = audio().currentTime - this.startedAt;
+    return t < 0 ? 0 : (t % this.loopLen) / this.loopLen;
+  }
+  get playing() { return !!this.bus; }
+  stop() {
+    if (this.timer) clearInterval(this.timer);
+    this.timer = null;
+    if (this.bus) {
+      const b = this.bus, c = audio();
+      b.out.gain.cancelScheduledValues(c.currentTime);
+      b.out.gain.setTargetAtTime(0, c.currentTime, 0.02);
+      setTimeout(() => b.out.disconnect(), 250);
+    }
+    this.bus = null; this.beat = null; this.key = null;
+  }
+}
+
+// Renders the beat to a WAV file and downloads it.
+const loopSeconds = (beat) => beat.bars * 16 * (60 / beat.bpm / 4);
+export function exportWav(beat, loops = 2) {
+  const len = loopSeconds(beat);
+  return renderWav(len * loops + 2, (off, bus) => { for (let i = 0; i < loops; i++) scheduleLoop(off, bus, beat, 0.05 + i * len, 4); });
+}
+// A full arrangement: intro, hook, verse, hook, bridge, hook, outro.
+const SONG = [['m', 1], ['dbm', 2], ['db', 2], ['dbm', 2], ['bm', 1], ['dbm', 2], ['m', 1]];
+export function exportSong(beat) {
+  const len = loopSeconds(beat), total = SONG.reduce((a, [, n]) => a + n, 0);
+  return renderWav(len * total + 2.5, (off, bus) => {
+    let i = 0;
+    for (const [what, n] of SONG) for (let k = 0; k < n; k++) scheduleLoop(off, bus, beat, 0.05 + (i++) * len, 4, { d: what.includes('d'), b: what.includes('b'), m: what.includes('m') });
+  });
+}
+// Every track of an album back to back in one file.
+export function exportTape(beats) {
+  const total = beats.reduce((a, b) => a + loopSeconds(b) * 2 + 0.6, 0);
+  return renderWav(total + 2, (off, bus) => {
+    let t = 0.05;
+    for (const b of beats) { const len = loopSeconds(b); scheduleLoop(off, bus, b, t, 4); scheduleLoop(off, bus, b, t + len, 4); t += len * 2 + 0.6; }
+  });
+}
+// The game's sound as a stream, for the clip recorder.
+export function audioStream() { const c = audio(); const d = c.createMediaStreamDestination(); master.connect(d); return d.stream; }
+async function renderWav(seconds, schedule) {
+  const sr = 44100;
+  const off = new OfflineAudioContext(2, Math.ceil(seconds * sr), sr);
+  const m = buildMaster(off, off.destination);
+  const bus = makeBus(off, m);
+  schedule(off, bus);
+  const buf = await off.startRendering();
+  const n = buf.length, L = buf.getChannelData(0), R = buf.getChannelData(1);
+  const out = new DataView(new ArrayBuffer(44 + n * 4));
+  const str = (o, s) => { for (let i = 0; i < s.length; i++) out.setUint8(o + i, s.charCodeAt(i)); };
+  str(0, 'RIFF'); out.setUint32(4, 36 + n * 4, true); str(8, 'WAVEfmt '); out.setUint32(16, 16, true);
+  out.setUint16(20, 1, true); out.setUint16(22, 2, true); out.setUint32(24, sr, true); out.setUint32(28, sr * 4, true);
+  out.setUint16(32, 4, true); out.setUint16(34, 16, true); str(36, 'data'); out.setUint32(40, n * 4, true);
+  for (let i = 0; i < n; i++) {
+    out.setInt16(44 + i * 4, Math.max(-1, Math.min(1, L[i])) * 32767, true);
+    out.setInt16(46 + i * 4, Math.max(-1, Math.min(1, R[i])) * 32767, true);
+  }
+  return new Blob([out.buffer], { type: 'audio/wav' });
+}
+
+export function download(blob, name) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
+}
+
+// ---------- office sound effects ----------
+
+export function sfx(name) {
+  const c = audio();
+  const bus = { input: master, wet: c.createGain() };
+  const t = c.currentTime + 0.01;
+  if (name === 'slap') {
+    noiseHit(c, bus, t, { type: 'bandpass', freq: 1800, q: 0.8, peak: 0.9, decay: 0.09 });
+    tone(c, bus, t, { freq: 220, to: 90, sweep: 0.06, peak: 0.5, decay: 0.1 });
+  } else if (name === 'whoosh') {
+    noiseHit(c, bus, t, { type: 'bandpass', freq: 700, q: 1.5, peak: 0.25, decay: 0.16 });
+  } else if (name === 'approve') {
+    [72, 76, 79, 84].forEach((m, i) => tone(c, bus, t + i * 0.07, { type: 'triangle', freq: midiToFreq(m), peak: 0.22, decay: 0.35 }));
+  } else if (name === 'reject') {
+    tone(c, bus, t, { type: 'sawtooth', freq: 180, to: 90, sweep: 0.3, peak: 0.16, decay: 0.35 });
+  } else if (name === 'fired') {
+    tone(c, bus, t, { type: 'sine', freq: 300, to: 1800, sweep: 0.7, peak: 0.25, attack: 0.02, decay: 0.75 });
+    noiseHit(c, bus, t, { type: 'lowpass', freq: 500, peak: 0.6, decay: 0.3 });
+  } else if (name === 'hired') {
+    [67, 72].forEach((m, i) => tone(c, bus, t + i * 0.12, { type: 'sine', freq: midiToFreq(m), peak: 0.18, decay: 0.4 }));
+  } else if (name === 'ready') {
+    [79, 86].forEach((m, i) => tone(c, bus, t + i * 0.1, { type: 'sine', freq: midiToFreq(m), peak: 0.1, decay: 0.3 }));
+  } else if (name === 'zap') {
+    tone(c, bus, t, { type: 'sawtooth', freq: 1800, to: 180, sweep: 0.16, peak: 0.28, decay: 0.2 });
+    tone(c, bus, t, { type: 'square', freq: 900, to: 90, sweep: 0.12, peak: 0.15, decay: 0.14 });
+  } else if (name === 'squeak') {
+    tone(c, bus, t, { type: 'square', freq: 700, to: 1900, sweep: 0.07, peak: 0.22, attack: 0.005, decay: 0.09 });
+    tone(c, bus, t + 0.11, { type: 'square', freq: 1700, to: 600, sweep: 0.12, peak: 0.2, attack: 0.005, decay: 0.16 });
+  } else if (name === 'clang') {
+    for (const f of [523, 1230, 1870, 2740]) tone(c, bus, t, { type: 'sine', freq: f, peak: 0.2, decay: 0.9 });
+    noiseHit(c, bus, t, { type: 'bandpass', freq: 2500, q: 0.7, peak: 0.6, decay: 0.05 });
+  } else if (name === 'bonk') {
+    tone(c, bus, t, { type: 'triangle', freq: 420, to: 150, sweep: 0.05, peak: 0.7, decay: 0.14 });
+    noiseHit(c, bus, t, { type: 'bandpass', freq: 1200, q: 1, peak: 0.7, decay: 0.05 });
+  } else if (name === 'thud') {
+    tone(c, bus, t, { freq: 110, to: 45, sweep: 0.08, peak: 0.6, decay: 0.16 });
+  } else if (name === 'pickup') {
+    noiseHit(c, bus, t, { type: 'highpass', freq: 3500, peak: 0.25, decay: 0.05 });
+    tone(c, bus, t + 0.04, { type: 'triangle', freq: 660, peak: 0.16, decay: 0.2 });
+  } else if (name === 'crunch') {
+    for (let k = 0; k < 3; k++) noiseHit(c, bus, t + k * 0.045 + Math.random() * 0.01, { type: 'bandpass', freq: 2200 + Math.random() * 1800, q: 1.2, peak: 0.55, decay: 0.035 });
+  } else if (name === 'pour') {
+    noiseHit(c, bus, t, { type: 'bandpass', freq: 1800, q: 2, peak: 0.12, decay: 0.9 });
+    tone(c, bus, t, { type: 'sine', freq: 300, to: 620, sweep: 0.9, peak: 0.06, decay: 0.9 });
+  } else if (name === 'gulp') {
+    tone(c, bus, t, { type: 'sine', freq: 190, to: 95, sweep: 0.12, peak: 0.3, decay: 0.14 });
+  } else if (name === 'pouch') {
+    tone(c, bus, t, { type: 'sine', freq: 520, to: 240, sweep: 0.08, peak: 0.25, decay: 0.1 });
+  } else if (name === 'blip') {
+    tone(c, bus, t, { type: 'square', freq: 660, peak: 0.14, decay: 0.05 });
+  } else if (name === 'score') {
+    tone(c, bus, t, { type: 'square', freq: 660, peak: 0.16, decay: 0.09 }); tone(c, bus, t + 0.09, { type: 'square', freq: 990, peak: 0.16, decay: 0.14 });
+  } else if (name === 'sting') {
+    for (const [f, d] of [[55, 0], [58.3, 0], [110, 0.9], [104, 1.5]]) tone(c, bus, t + d, { type: 'sawtooth', freq: f, peak: 0.22, attack: 0.05, decay: 2.2 });
+    noiseHit(c, bus, t, { type: 'lowpass', freq: 500, peak: 0.25, decay: 0.5 });
+  } else if (name === 'horn') {
+    for (const f of [311, 392, 466]) tone(c, bus, t, { type: 'sawtooth', freq: f, peak: 0.3, attack: 0.02, decay: 0.9 });
+  } else if (name === 'alarm') {
+    for (let k = 0; k < 6; k++) tone(c, bus, t + k * 0.32, { type: 'square', freq: k % 2 ? 880 : 660, peak: 0.16, attack: 0.01, decay: 0.26 });
+  } else if (name === 'cash') {
+    tone(c, bus, t, { type: 'triangle', freq: 1320, peak: 0.2, decay: 0.08 }); tone(c, bus, t + 0.07, { type: 'triangle', freq: 1760, peak: 0.22, decay: 0.3 });
+  } else if (name === 'step') {
+    noiseHit(c, bus, t, { type: 'lowpass', freq: 300, peak: 0.05, decay: 0.05 });
+  }
+}
