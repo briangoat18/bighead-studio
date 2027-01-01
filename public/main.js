@@ -43,12 +43,53 @@ async function pull() {
       if (state) return; // server hiccup, keep the last state
       let saved = null;
       try { saved = JSON.parse(localStorage.getItem('beatoffice_state')); } catch (e2) { /* fresh */ }
-      local = new Studio({ saved, workSeconds: 60, onChange: () => localStorage.setItem('beatoffice_state', JSON.stringify(local.s)) });
+      local = new Studio({ saved, workSeconds: 60, onChange: () => saveLocal() });
       setInterval(() => local.tick(), 500);
     }
   }
   state = local.snapshot();
 }
+// ---------- the save follows the login ----------
+// The studio is always kept in this browser. When someone is signed in it is also kept on their account,
+// so the roster, the vault, the money and who has which sound kit come back on any phone or computer.
+let syncOn = false, syncFrozen = false, syncTimer = null, syncDirty = false, syncLast = '';
+function saveLocal() {
+  if (syncFrozen || !local) return;
+  try { localStorage.setItem('beatoffice_state', JSON.stringify(local.s)); } catch (e) { /* storage full or private mode */ }
+  if (syncOn) { syncDirty = true; if (!syncTimer) syncTimer = setTimeout(pushSave, 20000); }
+}
+async function pushSave() {
+  clearTimeout(syncTimer); syncTimer = null;
+  const u = acct.current();
+  if (!syncOn || !syncDirty || !u || !local || syncFrozen) return;
+  syncDirty = false;
+  const body = JSON.stringify({ studio: local.s, kits: { floor: localStorage.getItem('bhs_kit') || '', by: localStorage.getItem('bhs_kit_by') || '{}' } });
+  if (body === syncLast) return;
+  const r = await acct.call('POST', '/api/save', { save: body });
+  if (r.ok) { syncLast = body; localStorage.setItem('bhs_sync', JSON.stringify({ u: u.id, at: r.at })); }
+  else syncDirty = true; // try again on the next change
+}
+async function syncSave() {
+  const u = acct.current(); syncOn = false;
+  if (!u || !acct.API || !local) return;
+  const r = await acct.call('GET', '/api/save');
+  if (r.error) return; // cannot reach the account right now: keep playing from this browser
+  let mark = {}; try { mark = JSON.parse(localStorage.getItem('bhs_sync')) || {}; } catch (e) { /* first time */ }
+  const seen = mark.u === u.id ? mark.at : 0, other = mark.u != null && mark.u !== u.id;
+  if ((r.save && r.at > seen) || (!r.save && other)) {
+    // the account has a newer studio than this browser (or this browser holds someone else's): load the account's
+    syncFrozen = true;
+    try {
+      if (r.save) { const j = JSON.parse(r.save); localStorage.setItem('beatoffice_state', JSON.stringify(j.studio)); if (j.kits) { localStorage.setItem('bhs_kit', j.kits.floor || ''); localStorage.setItem('bhs_kit_by', j.kits.by || '{}'); } }
+      else { localStorage.removeItem('beatoffice_state'); localStorage.removeItem('bhs_kit'); localStorage.removeItem('bhs_kit_by'); }
+      localStorage.setItem('bhs_sync', JSON.stringify({ u: u.id, at: r.at || 0 }));
+      location.reload(); return;
+    } catch (e) { syncFrozen = false; }
+  }
+  syncOn = true; syncDirty = true; pushSave();
+}
+document.addEventListener('visibilitychange', () => { if (document.hidden && syncDirty) pushSave(); });
+
 async function act(type, id, payload = {}) {
   if (local) local.act(type, id, payload);
   else await fetch('/api/act', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ type, id, ...payload }) }).catch(() => {});
@@ -798,7 +839,7 @@ function renderKits() {
   }
   $('kit-note').textContent = st.kits.length ? st.kits.length + (st.kits.length === 1 ? ' kit loaded' : ' kits loaded') + (st.floor ? ', floor on ' + st.floor : '') : 'Built in sounds';
 }
-function saveKits() { const st = kitState(); try { localStorage.setItem('bhs_kit', st.floor); localStorage.setItem('bhs_kit_by', JSON.stringify(st.producers)); } catch (e) { /* private mode */ } }
+function saveKits() { const st = kitState(); try { localStorage.setItem('bhs_kit', st.floor); localStorage.setItem('bhs_kit_by', JSON.stringify(st.producers)); } catch (e) { /* private mode */ } if (syncOn) { syncDirty = true; if (!syncTimer) syncTimer = setTimeout(pushSave, 20000); } }
 function showKits(on) { kitsOpen = on; show('kits', on); if (on) { if (document.pointerLockElement) document.exitPointerLock(); renderKits(); } }
 {
   const add = async (files) => {
@@ -871,16 +912,16 @@ function renderAcct() {
   const u = acct.current(); el.innerHTML = '';
   if (u) {
     el.append(Object.assign(document.createElement('b'), { textContent: u.name }), Object.assign(document.createElement('span'), { textContent: u.admin ? 'Studio owner. You can run live sessions.' : 'Signed in, but this account is not the studio owner.' }),
-      Object.assign(document.createElement('button'), { className: 'mini', textContent: 'Sign out', onclick: async () => { await acct.logout(); renderAcct(); } }));
+      Object.assign(document.createElement('button'), { className: 'mini', textContent: 'Sign out', onclick: async () => { syncDirty = syncOn; await pushSave(); syncOn = false; await acct.logout(); renderAcct(); } }));
     return;
   }
   const em = Object.assign(document.createElement('input'), { type: 'text', placeholder: 'Owner email', autocomplete: 'email', id: 'acct-email' }), pw = Object.assign(document.createElement('input'), { type: 'password', placeholder: 'Password', autocomplete: 'current-password', id: 'acct-pass' });
-  const go = async () => { const r = await acct.login(em.value.trim(), pw.value); if (r.error) return toast(r.error, true); toast(r.user.admin ? 'Signed in as the studio owner' : 'Signed in'); renderAcct(); };
+  const go = async () => { const r = await acct.login(em.value.trim(), pw.value); if (r.error) return toast(r.error, true); toast(r.user.admin ? 'Signed in as the studio owner' : 'Signed in'); renderAcct(); syncSave(); };
   for (const i of [em, pw]) i.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') go(); });
   el.append(Object.assign(document.createElement('span'), { textContent: 'Live sessions are run by the studio owner.' }), em, pw, Object.assign(document.createElement('button'), { className: 'mini', textContent: 'Sign in', onclick: go }));
 }
 // after a reload the owner's open session comes straight back, and fans reconnect on their own
-(async () => { await acct.me(); renderAcct(); for (let i = 0; i < 40 && !state; i++) await new Promise((r) => setTimeout(r, 250)); if (state && (state.subs || state.seats.some((p) => p.sub))) await act('flush', 0); if (acct.API && state && state.fan && isOwner()) openRoom(); })();
+(async () => { await acct.me(); renderAcct(); for (let i = 0; i < 40 && !state; i++) await new Promise((r) => setTimeout(r, 250)); syncSave(); if (state && (state.subs || state.seats.some((p) => p.sub))) await act('flush', 0); if (acct.API && state && state.fan && isOwner()) openRoom(); })();
 $('subs-import').addEventListener('click', () => $('subs-file').click());
 $('subs-file').addEventListener('change', (e) => { importBeats([...e.target.files]); e.target.value = ''; });
 async function setFan(fan) {
@@ -1892,7 +1933,7 @@ function frame(nowMs) {
   requestAnimationFrame(frame);
 }
 
-window.__game = { setFan, openRoom, get room() { return room; }, pent, get volts() { return volts; }, get hyper() { return hyper; }, dbgEat(kind, t) { eat = null; pouch.visible = puff.visible = cup.visible = bag.visible = false; startEat(kind); eat.t = t; eat.dur = 1e9; eat.done = 99; }, dbgForm(v) { ballHeld = v === 0; formT = v === 0 ? 0 : 1 - v; hoopBall.visible = v === 0; }, dbgEnd() { eat = null; pouch.visible = puff.visible = cup.visible = bag.visible = false; ballHeld = false; formT = 0; hoopBall.visible = false; }, useSpot, SPOTS, get sitting() { return sitting; }, startScene, get cine() { return cine; }, get ballHeld() { return ballHeld; }, shoot, me, desks, rack, owned, equip, attack, get state() { return state; }, setMode, openViewer, act, get mode() { return mode; }, get target() { return target; }, get weapon() { return weapon; } };
+window.__game = { setFan, openRoom, get room() { return room; }, sync: { push: () => { syncDirty = syncOn; return pushSave(); }, get on() { return syncOn; } }, pent, get volts() { return volts; }, get hyper() { return hyper; }, dbgEat(kind, t) { eat = null; pouch.visible = puff.visible = cup.visible = bag.visible = false; startEat(kind); eat.t = t; eat.dur = 1e9; eat.done = 99; }, dbgForm(v) { ballHeld = v === 0; formT = v === 0 ? 0 : 1 - v; hoopBall.visible = v === 0; }, dbgEnd() { eat = null; pouch.visible = puff.visible = cup.visible = bag.visible = false; ballHeld = false; formT = 0; hoopBall.visible = false; }, useSpot, SPOTS, get sitting() { return sitting; }, startScene, get cine() { return cine; }, get ballHeld() { return ballHeld; }, shoot, me, desks, rack, owned, equip, attack, get state() { return state; }, setMode, openViewer, act, get mode() { return mode; }, get target() { return target; }, get weapon() { return weapon; } };
 equip('fists');
 pull().then(() => { onState(); requestAnimationFrame(frame); });
 

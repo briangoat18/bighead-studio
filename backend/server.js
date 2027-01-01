@@ -28,6 +28,7 @@ db.exec(`
   CREATE TABLE IF NOT EXISTS users (id INTEGER PRIMARY KEY, email TEXT UNIQUE NOT NULL, salt TEXT NOT NULL, hash TEXT NOT NULL, name TEXT NOT NULL,
     signed INTEGER NOT NULL DEFAULT 0, sent_home INTEGER NOT NULL DEFAULT 0, fired INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL);
   CREATE TABLE IF NOT EXISTS sessions (token_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL, expires_at INTEGER NOT NULL);
+  CREATE TABLE IF NOT EXISTS saves (user_id INTEGER PRIMARY KEY, data TEXT NOT NULL, updated_at INTEGER NOT NULL);
   CREATE TABLE IF NOT EXISTS rooms (code TEXT PRIMARY KEY, host_id INTEGER NOT NULL, mod_key TEXT NOT NULL, price INTEGER NOT NULL DEFAULT 0, pay_link TEXT NOT NULL DEFAULT '',
     open INTEGER NOT NULL DEFAULT 1, created_at INTEGER NOT NULL);
   CREATE TABLE IF NOT EXISTS entries (id INTEGER PRIMARY KEY, room TEXT NOT NULL, user_id INTEGER NOT NULL, name TEXT NOT NULL, title TEXT NOT NULL, kind TEXT NOT NULL,
@@ -88,10 +89,10 @@ function send(res, code, body, origin) {
   if (origin) { h['Access-Control-Allow-Origin'] = origin; h['Vary'] = 'Origin'; h['Access-Control-Allow-Headers'] = 'Authorization, Content-Type'; h['Access-Control-Allow-Methods'] = 'GET, POST, OPTIONS'; h['Access-Control-Max-Age'] = '600'; }
   res.writeHead(code, h); res.end(body == null ? '' : JSON.stringify(body));
 }
-function readBody(req) {
+function readBody(req, max = 20000) {
   return new Promise((resolve, reject) => {
     let size = 0; const parts = [];
-    req.on('data', (c) => { size += c.length; if (size > 20000) { reject(new Error('big')); req.destroy(); } else parts.push(c); });
+    req.on('data', (c) => { size += c.length; if (size > max) { reject(new Error('big')); req.destroy(); } else parts.push(c); });
     req.on('end', () => { try { resolve(parts.length ? JSON.parse(Buffer.concat(parts).toString('utf8')) : {}); } catch (e) { reject(e); } });
     req.on('error', reject);
   });
@@ -153,6 +154,23 @@ async function route(req, url, ip) {
     if (!name) throw fail(400, 'Pick a producer name: 2 to 20 letters or numbers, nothing vulgar.');
     q('UPDATE users SET name = ? WHERE id = ?').run(name, me.id);
     return { user: pub({ ...me, name }) };
+  }
+  // ----- the studio save: roster, vault, money and which producer has which sound kit. It follows the login to any device -----
+  if (M === 'GET' && p === '/api/save') {
+    if (!me) throw fail(401, 'Sign in first.');
+    const row = q('SELECT data, updated_at FROM saves WHERE user_id = ?').get(me.id);
+    return row ? { save: row.data, at: row.updated_at } : { save: null, at: 0 };
+  }
+  if (M === 'POST' && p === '/api/save') {
+    if (!me) throw fail(401, 'Sign in first.');
+    if (limited('save:' + me.id, 40, 6e4)) throw fail(429, 'Saving too fast.');
+    let b; try { b = await readBody(req, 700000); } catch (e) { throw fail(413, 'That save is too big.'); }
+    const data = typeof b.save === 'string' ? b.save : '';
+    if (data.length < 2 || data.length > 600000) throw fail(400, 'Nothing to save.');
+    try { const j = JSON.parse(data); if (!j || typeof j !== 'object' || !j.studio || !Array.isArray(j.studio.seats)) throw 0; } catch (e) { throw fail(400, 'That save does not look right.'); }
+    const at = now();
+    q('INSERT INTO saves (user_id, data, updated_at) VALUES (?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at').run(me.id, data, at);
+    return { ok: true, at };
   }
   if (M === 'POST' && p === '/api/logout') { if (me) q('DELETE FROM sessions WHERE token_hash = ?').run(sha(me.token)); return { ok: true }; }
 

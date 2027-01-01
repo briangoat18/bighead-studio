@@ -255,6 +255,9 @@ export function scheduleLoop(c, bus, beat, t0, layers = 4, parts = null) {
   const total = beat.bars * 16;
   const at = (i) => t0 + i * step + (i % 2 ? beat.swing * step : 0);
   const K = kitOf(beat), mix = beat.mix || {}, lv = (k) => (mix[k] == null ? 1 : mix[k]);
+  // reverb amount and tone, set when the boss asks for more space or a filter
+  if (bus.wet && bus.wet.gain) bus.wet.gain.value = mix.verb == null ? 1 : mix.verb;
+  if (bus.tone && mix.tone && bus.tone.frequency.value > 2500) bus.tone.frequency.value = mix.tone;
   if (on.d) for (const name of DRUMS) {
     const row = beat.drums[name];
     for (let i = 0; i < total; i++) {

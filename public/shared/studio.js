@@ -168,7 +168,8 @@ export class Studio {
       p.pending = null;
       const b = sanitizeBeat(generateBeat(p.style, p.seed, { sloppy })) || generateBeat(p.style, p.seed, { sloppy });
       for (const tw of p.tweaks || []) applyTweak(b, tw);
-      b.note = mode === 'revise' ? (p.lastAsk ? 'Changed it like you asked: ' + p.lastAsk + '.' : 'Reworked it like you asked.') : 'Quick one off the top. ' + STYLES[p.style].label + ' at ' + b.bpm + '.';
+      b.note = mode === 'revise' ? (p.lastAsk ? 'Changed it like you asked: ' + p.lastAsk + '.' : 'Reworked it like you asked.') : p.freshAsk ? 'Made it like you asked: ' + p.freshAsk + '. ' + STYLES[p.style].label + ' at ' + b.bpm + '.' : 'Quick one off the top. ' + STYLES[p.style].label + ' at ' + b.bpm + '.';
+      if (mode !== 'revise') p.freshAsk = '';
       return { beat: b, reply: '' };
     };
     const land = (res, brainName) => {
@@ -271,6 +272,8 @@ export class Studio {
   // The boss changed the brief: rework the current beat, or restart if there is nothing yet.
   // Every change the boss asks for is kept and applied again each time the beat is reworked, so they stack up.
   noteTweak(p, tw) {
+    // "bring the hats back": forget the earlier request that took them out
+    if (tw.restore && tw.restore.length) p.tweaks = (p.tweaks || []).map((o) => (o.ops ? { ...o, ops: o.ops.filter((q) => !((q[0] === 'remove' && (tw.restore.includes(q[1]) || q[1] === 'drums')) || q[0] === 'solo' || q[0] === 'gap')) } : o));
     if (tw.reset) p.tweaks = [];
     else if (tw.undo) p.tweaks = (p.tweaks || []).slice(0, -1);
     if ((tw.ops && tw.ops.length) || tw.style) p.tweaks = (p.tweaks || []).concat(tw).slice(-14);
@@ -296,7 +299,7 @@ export class Studio {
       if (res.quit) { this.s.stats.quits++; this.leave(p, 'quit', res.reply); this.changed(); return; }
       this.speak(p, res.reply);
       this.event('reply', p, res.reply);
-      if (res.fresh) { p.lastRejected = p.beat ? p.beat.title : ''; p.pending = res.tweak; this.startBeat(p, 'new'); }
+      if (res.fresh) { p.lastRejected = p.beat ? p.beat.title : ''; if (res.tweak.style && STYLES[res.tweak.style]) { p.style = res.tweak.style; p.tag = STYLES[p.style].label; } p.pending = res.tweak; p.freshAsk = res.direction || ''; this.startBeat(p, 'new'); }
       else if (res.change) {
         if (res.tweak.style && STYLES[res.tweak.style]) { p.style = res.tweak.style; p.tag = STYLES[p.style].label; }
         p.lastAsk = res.direction;
