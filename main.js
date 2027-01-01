@@ -5,7 +5,7 @@ import {
 import { clean } from './shared/clean.js';
 import { cleanChar, charOpts } from './shared/char.js';
 import * as acct from './account.js';
-import { clips, loadClip, Player, exportWav, exportSong, exportTape, audioStream, liveStream, download, sfx, audio } from './audio.js';
+import { clips, loadClip, Player, exportWav, exportSong, exportTape, audioStream, liveStream, download, sfx, audio, listKits, useKit, useKitFiles } from './audio.js';
 import { connectTwitch } from './twitch.js';
 import { Studio } from './shared/studio.js';
 import { DRUMS, fileSafe, beatToMidi } from './shared/beat.js';
@@ -748,6 +748,34 @@ async function endSession() {
   const rc = recapGet(), code = room.code; try { localStorage.removeItem('bhs_recap_' + code); } catch (e) { /* private mode */ }
   const pr = room.peer; room = null; setTimeout(() => { try { pr.destroy(); } catch (e) { /* closed */ } }, 400);
   toast('Session ended'); renderRoom(); showSessionRecap(rc, code);
+}
+// ---------- sound kits: the producers play your samples in place of the built in drums ----------
+// Two sources: folders in public/kits (only when the game runs from a folder on this computer) and files picked in the browser.
+{
+  const sel = $('kit-pick'), note = $('kit-note'); let kits = [], mine = null;
+  const show = (parts) => { note.textContent = parts.length ? parts.length + ' sounds loaded: ' + parts.join(', ') : ''; };
+  const pick = async (name) => {
+    if (name === '*mine') return; // already loaded
+    const kit = kits.find((k) => k.name === name) || null;
+    try { localStorage.setItem('bhs_kit', kit ? kit.name : ''); } catch (e) { /* private mode */ }
+    await useKit(kit).catch(() => 0); show(kit ? Object.keys(kit.files) : []);
+    if (!kit && mine) { mine.remove(); mine = null; }
+  };
+  sel.addEventListener('change', () => pick(sel.value));
+  $('kit-load').addEventListener('click', () => $('kit-files').click());
+  $('kit-files').addEventListener('change', async (e) => {
+    const files = [...e.target.files]; e.target.value = ''; if (!files.length) return;
+    note.textContent = 'Reading your sounds';
+    const kit = await useKitFiles(files).catch(() => null);
+    if (!kit) { note.textContent = ''; toast('None of those files had kick, snare, hat, clap, perc or 808 in the name', true); sel.value = ''; return; }
+    if (mine) mine.remove(); mine = new Option(kit.name + ' (yours)', '*mine'); sel.append(mine); sel.value = '*mine';
+    show(Object.keys(kit.parts)); toast('Your kit is loaded. New beats and replays use it now');
+  });
+  listKits().then((found) => {
+    kits = found; sel.append(...kits.map((k) => new Option(k.name, k.name)));
+    const saved = localStorage.getItem('bhs_kit') || '';
+    if (kits.some((k) => k.name === saved)) { sel.value = saved; const go = () => { removeEventListener('pointerdown', go); pick(saved); }; addEventListener('pointerdown', go); } // sound needs a click first
+  });
 }
 // ---------- session recap: what happened, kept as the session goes so a reload does not lose it ----------
 function recapGet() { try { const r = JSON.parse(localStorage.getItem('bhs_recap_' + room.code)); if (r && Array.isArray(r.results)) return r; } catch (e) { /* none yet */ } return { at: Date.now(), seats: 0, paid: 0, money: 0, results: [] }; }
