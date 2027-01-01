@@ -1,6 +1,6 @@
 // The penthouse: a second floor above the studio. A host with an energy drink, blackjack, craps,
 // and a couch facing a big screen. It sits far off to the side of the studio, and the elevator moves you between them.
-import { THREE, scene, camera, canvas, mat, mesh, box, rbox, cyl, ball, glow, plane, textTexture, makeActor } from './world.js';
+import { THREE, scene, camera, canvas, mat, surf, mesh, box, rbox, cyl, ball, glow, plane, textTexture, makeActor } from './world.js';
 
 export const PX = 300; // the middle of the room, far from the studio so neither floor draws the other
 const W = 11, D = 7, H = 4.4;
@@ -19,6 +19,7 @@ export function buildPenthouse(api) {
     couch: mat(0x3b2a55, { roughness: 1 }), dark: mat(0x101116, { roughness: 0.4 }), metal: mat(0xb9bfcc, { roughness: 0.3, metalness: 0.85 }), plant: mat(0x2f8f4e, { roughness: 0.7 }),
     pot: mat(0x22202a, { roughness: 0.5 }), white: mat(0xf1f0ec, { roughness: 0.6 }), can: mat(0x19d3a2, { roughness: 0.3, metalness: 0.6 }), glass: mat(0x9fdcff, { roughness: 0.1, metalness: 0.2, transparent: true, opacity: 0.25 }),
   };
+  surf(P.floor, 'marble', 11, 7); surf(P.rug, 'carpet', 26, 17); surf(P.felt, 'felt', 3, 3); surf(P.felt2, 'felt', 3, 3); surf(P.couch, 'weave', 5, 3); surf(P.wood, 'grain', 1, 1);
   const boxes = [];
   const solid = (x0, x1, z0, z1) => boxes.push({ x0: PX + x0, x1: PX + x1, z0, z1 });
   const B = (w, h, d, m, x, y, z) => box(w, h, d, m, PX + x, y, z, scene, false);
@@ -332,7 +333,7 @@ export function buildPenthouse(api) {
   return {
     spots, use, key, update, collide, leave,
     upSpot: { key: 'pent', id: 'up', pos: new THREE.Vector3(-30.7, 1.3, -2.6), name: () => 'Elevator', verb: 'Ride up to the penthouse' },
-    get here() { return here; }, get pose() { return pose; }, get riding() { return !!ride; },
+    boxes, sky: sky.t, get here() { return here; }, get pose() { return pose; }, get riding() { return !!ride; },
     stand() { if (pose && !game) { const wasCouch = pose === SEAT_COUCH; pose = null; if (wasCouch) api.place(SEAT_COUCH.x + 0.95, SEAT_COUCH.z + 1.1, -Math.PI / 2, 0); } },
     dbg: { SEAT_COUCH, SCREEN, dice, get game() { return game; }, setTv, go(up) { use(up ? 'up' : 'down'); } },
   };

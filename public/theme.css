@@ -365,3 +365,10 @@ body.touch[data-mode=pent] #t-close { display: none; }
 .kits-snd select { background: var(--s1); border: 1px solid var(--hair2); border-radius: 10px; color: var(--bone); padding: 5px 7px; font-size: 12px; }
 .kits-snd .mini { padding: 4px 9px; font-size: 11px; }
 .kits-card { width: min(720px, 94vw); }
+
+/* realism pass: a final color grade and darker corners, warm downstairs and moody in the penthouse */
+#grade { display: none; position: fixed; inset: 0; pointer-events: none; background: radial-gradient(ellipse at 50% 46%, rgba(0,0,0,0) 52%, rgba(10,3,5,.42) 100%); }
+body.real #grade { display: block; }
+body.real #scene { filter: contrast(1.06) saturate(1.12) sepia(.08); }
+body.real[data-floor=pent] #scene { filter: contrast(1.1) saturate(1.22) brightness(.97); }
+body.real[data-floor=pent] #grade { background: radial-gradient(ellipse at 50% 46%, rgba(0,0,0,0) 45%, rgba(8,2,14,.55) 100%); }

@@ -1,4 +1,5 @@
 import { buildPenthouse } from './penthouse.js';
+import { addRealism, tick as realTick } from './realism.js';
 import {
   THREE, HX, HZ, LOBBY, OFFICE_Z1, M, scene, overlay, camera, bake, onQualityDrop, cycleSkin, discoMats, canvas, render, setQuality, getQuality, boxes, textTexture, fitText,
   H, buildWorld, buildVault, buildDesk, buildRack, makeActor, setFace, makeWeapon, makeHand, curlHand, WEAPONS, emotePose, EMOTES,
@@ -112,6 +113,7 @@ const pent = buildPenthouse({
   money: () => (state ? state.money : 0), pay: (d) => act('casino', 0, { delta: d }),
   drink: () => { if (!startEat('volt')) return false; sfx('pickup'); return true; }, zyn: () => { if (startEat('zyn')) sfx('pickup'); },
 });
+addRealism({ boxes, pent });
 bake();
 
 function syncVault() {
@@ -1963,6 +1965,7 @@ function frame(nowMs) {
     else if (p && !p.empty) drawRoll(rollCtx, 1100, 600, p.beat, p.layers, viewPlayer.playing ? viewPlayer.position() : null);
     deckFrame();
   }
+  realTick(dt, t, pent.here);
   render();
   requestAnimationFrame(frame);
 }

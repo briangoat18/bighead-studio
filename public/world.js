@@ -94,6 +94,8 @@ setQuality(quality);
 
 // ---------- helpers ----------
 export const mat = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.8, metalness: 0, ...o });
+// marks a material for the realism pass: which kind of surface it is and how often the pattern repeats
+export const surf = (m, kind, rx = 1, ry = 1) => { m.userData.surf = [kind, rx, ry]; return m; };
 export const discoMats = []; // light strips and tubes, for the disco lights upgrade
 const glow = (color, power = 2.2) => { const m = new THREE.MeshBasicMaterial({ color }); m.color.multiplyScalar(power); m.toneMapped = true; return m; };
 export const boxes = []; // things you bump into
@@ -268,10 +270,10 @@ function posterTexture(seed) {
 export const M = {
   wall: mat(0xc3c1c2, { roughness: 0.95 }), navy: mat(0x17090c, { roughness: 0.7 }), trim: mat(0x0a0506, { roughness: 0.5 }),
   dark: mat(0x15171c, { roughness: 0.45 }), plastic: mat(0x1d2027, { roughness: 0.35 }), metal: mat(0xaab0bd, { roughness: 0.3, metalness: 0.85 }),
-  white: mat(0xf1f0ec, { roughness: 0.55 }), cubicle: new THREE.MeshStandardMaterial({ map: TEX.fabric('#2c4650'), roughness: 1 }),
-  cubTrim: mat(0x18252b, { roughness: 0.5 }), wood: new THREE.MeshStandardMaterial({ map: TEX.wood(1, 1), roughness: 0.5 }),
+  white: mat(0xf1f0ec, { roughness: 0.55 }), cubicle: surf(new THREE.MeshStandardMaterial({ map: TEX.fabric('#2c4650'), roughness: 1 }), 'weave', 5, 3),
+  cubTrim: mat(0x18252b, { roughness: 0.5 }), wood: surf(new THREE.MeshStandardMaterial({ map: TEX.wood(1, 1), roughness: 0.5 }), 'grain', 1, 1),
   plant: mat(0x2f8f4e, { roughness: 0.7 }), plant2: mat(0x3faa5e, { roughness: 0.7 }), pot: mat(0xf1ede2, { roughness: 0.5 }),
-  couch: new THREE.MeshStandardMaterial({ map: TEX.fabric('#27335a'), roughness: 1 }),
+  couch: surf(new THREE.MeshStandardMaterial({ map: TEX.fabric('#27335a'), roughness: 1 }), 'weave', 5, 3),
   gold: mat(0xf2c14e, { roughness: 0.22, metalness: 1 }), chairFab: mat(0x242a36, { roughness: 0.95 }), teal: mat(0x1f3a42, { roughness: 0.55 }),
   screenOff: mat(0x050608, { roughness: 0.15 }), rubber: mat(0x0d0e11, { roughness: 0.9 }),
 };
@@ -279,10 +281,10 @@ export const M = {
 // ---------- the building ----------
 export function buildWorld(LABEL) {
   // floors
-  const carpet = mesh(new THREE.PlaneGeometry(HX * 2, HZ * 2), new THREE.MeshStandardMaterial({ map: TEX.carpet(20, 11), roughness: 1 }), 0, 0, 0, scene, false);
+  const carpet = mesh(new THREE.PlaneGeometry(HX * 2, HZ * 2), surf(new THREE.MeshStandardMaterial({ map: TEX.carpet(20, 11), roughness: 1 }), 'carpet', 60, 33), 0, 0, 0, scene, false);
   carpet.rotation.x = -Math.PI / 2;
   const lw = LOBBY.x1 - LOBBY.x0, ld = LOBBY.z1 - LOBBY.z0, lcx = (LOBBY.x0 + LOBBY.x1) / 2;
-  const lobbyFloor = mesh(new THREE.PlaneGeometry(lw + 0.4, ld), new THREE.MeshStandardMaterial({ map: TEX.concrete(6, 6), roughness: 0.35, metalness: 0.1 }), lcx - 0.2, 0, 0, scene, false);
+  const lobbyFloor = mesh(new THREE.PlaneGeometry(lw + 0.4, ld), surf(new THREE.MeshStandardMaterial({ map: TEX.concrete(6, 6), roughness: 0.35, metalness: 0.1 }), 'tiles', 6, 6), lcx - 0.2, 0, 0, scene, false);
   lobbyFloor.rotation.x = -Math.PI / 2;
   // ceilings: dark tile grid with bright panels
   const ceilMat = new THREE.MeshStandardMaterial({ map: TEX.ceiling(HX * 2 / 1.2, HZ * 2 / 1.2), roughness: 1 });
@@ -414,14 +416,14 @@ export function buildWorld(LABEL) {
   plane(1.96, 1.2, incident.t, LOBBY.x0 + 0.07, 1.8, 1.9, Math.PI / 2);
   // ---------- the CEO office, through the door at the end of the neon wall ----------
   const OZ = OFFICE_Z1, oz0 = LOBBY.z1 + 0.2, ocz = (oz0 + OZ) / 2, od = OZ - oz0;
-  const oFloor = mesh(new THREE.PlaneGeometry(lw + 0.4, od + 0.4), new THREE.MeshStandardMaterial({ map: TEX.wood(8, 5), roughness: 0.45 }), lcx - 0.2, 0.002, ocz, scene, false);
+  const oFloor = mesh(new THREE.PlaneGeometry(lw + 0.4, od + 0.4), surf(new THREE.MeshStandardMaterial({ map: TEX.wood(8, 5), roughness: 0.45 }), 'planks', (lw + 0.4) / 2.6, (od + 0.4) / 2.6), lcx - 0.2, 0.002, ocz, scene, false);
   oFloor.rotation.x = -Math.PI / 2;
   const oCeil = mesh(new THREE.PlaneGeometry(lw + 0.4, od + 0.4), new THREE.MeshStandardMaterial({ map: TEX.ceiling(lw / 1.2, od / 1.2), roughness: 1 }), lcx - 0.2, H, ocz, scene, false);
   oCeil.rotation.x = Math.PI / 2;
   for (const x of [-28, -23.5, -19]) for (const z of [6.8, 10.9]) panel(x, z, 1.8, 1.2);
   wallX(-HX, HZ, OZ + 0.2); solid(-HX - 0.15, -HX + 3, HZ, OZ + 1);
   // double wooden doors, standing open into the office
-  const walnut = new THREE.MeshStandardMaterial({ map: TEX.wood(1, 2, '#6a3d22'), roughness: 0.45 });
+  const walnut = surf(new THREE.MeshStandardMaterial({ map: TEX.wood(1, 2, '#6a3d22'), roughness: 0.45 }), 'grain', 1, 2);
   const dmid = (ODOOR.x0 + ODOOR.x1) / 2, dw = ODOOR.x1 - ODOOR.x0, dzw = LOBBY.z1 + 0.1;
   for (const x of [ODOOR.x0, ODOOR.x1]) box(0.16, 2.5, 0.34, walnut, x, 1.25, dzw, scene);
   box(dw + 0.32, 0.16, 0.34, walnut, dmid, 2.58, dzw, scene);
