@@ -330,3 +330,27 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 .kits-row b { min-width: 96px; color: var(--bone); } .kits-row span { flex: 1; color: var(--mute); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .kits-row select { background: var(--s1); border: 1px solid var(--hair2); border-radius: 12px; color: var(--bone); padding: 7px 10px; font-size: 13px; max-width: 190px; }
 @media (max-height: 520px) { .kits-card { padding: 14px 16px; max-height: 100%; } .kits-card h3 { font-size: 20px; } }
+
+/* ---------- the penthouse ---------- */
+#pent-tv { display: none; position: fixed; left: 0; top: 0; width: 854px; height: 480px; border: 0; z-index: 2; transform-origin: 0 0; pointer-events: none; background: #000; }
+#lift { position: fixed; inset: 0; z-index: 40; background: #050506; display: grid; place-items: center; opacity: 0; pointer-events: none; transition: opacity .45s ease; }
+#lift.show { opacity: 1; }
+#lift div { text-align: center; color: #f6d98a; font-family: var(--disp); }
+#lift small { display: block; font-size: 14px; letter-spacing: .4em; opacity: .7; }
+#lift b { font-size: 110px; line-height: 1; letter-spacing: .04em; }
+#pent { display: none; position: fixed; z-index: 7; left: 50%; transform: translateX(-50%); bottom: calc(18px + env(safe-area-inset-bottom)); width: min(680px, calc(100vw - 24px - env(safe-area-inset-left) - env(safe-area-inset-right))); padding: 12px 14px; border-radius: 14px; background: rgba(12,10,14,.86); border: 1px solid rgba(246,217,138,.35); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); color: var(--bone); font-family: var(--disp); }
+#pent.show { display: block; }
+#pent .p-top { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: baseline; font-size: 17px; letter-spacing: .06em; }
+#pent .p-top b { color: #f6d98a; font-size: 20px; letter-spacing: .14em; margin-right: auto; }
+#pent .p-msg { margin-top: 8px; font-size: 19px; }
+#pent .p-msg.good { color: #6ff0b4; } #pent .p-msg.bad { color: #ff7a6b; }
+#pent .p-btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+#pent .p-row { display: flex; gap: 8px; margin-top: 10px; }
+#pent input { flex: 1; min-width: 0; padding: 10px 12px; border-radius: 9px; border: 1px solid var(--hair2); background: rgba(255,255,255,.06); color: var(--bone); font: 500 15px/1.2 system-ui, sans-serif; }
+#pent button { font: 700 15px/1 var(--disp); letter-spacing: .08em; padding: 10px 14px; border-radius: 9px; border: 1px solid var(--hair2); background: rgba(255,255,255,.07); color: var(--bone); cursor: pointer; }
+#pent button.on { border-color: #f6d98a; color: #f6d98a; }
+#pent button:disabled { opacity: .35; cursor: default; }
+#pent button kbd { margin-right: 7px; opacity: .6; font: inherit; }
+body.touch #pent button kbd { display: none; }
+body.touch[data-mode=pent] #t-close { display: none; }
+@media (max-height: 520px) { #pent { padding: 8px 10px; bottom: calc(8px + env(safe-area-inset-bottom)); } #pent .p-top { font-size: 14px; } #pent .p-msg { font-size: 15px; margin-top: 4px; } #pent .p-btns { margin-top: 6px; } #pent button { padding: 8px 11px; font-size: 13px; } }

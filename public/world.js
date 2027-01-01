@@ -112,6 +112,7 @@ const cyl = (r1, r2, h, m, x, y, z, parent, seg = 18) => mesh(new THREE.Cylinder
 const ball = (r, m, x, y, z, parent, seg = 18) => mesh(new THREE.SphereGeometry(r, seg, Math.max(8, seg - 4)), m, x, y, z, parent);
 const cap = (r, len, m, x, y, z, parent) => mesh(new THREE.CapsuleGeometry(r, len, 6, 14), m, x, y, z, parent);
 
+export { mesh, box, rbox, cyl, ball, glow };
 export function textTexture(w, h, draw) {
   const c = document.createElement('canvas');
   c.width = w; c.height = h;

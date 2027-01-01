@@ -201,7 +201,7 @@ const server = http.createServer((req, res) => {
     let body = '';
     req.on('data', (d) => { body += d; if (body.length > 1e5) req.destroy(); });
     req.on('end', () => {
-      try { const j = JSON.parse(body); send(200, JSON.stringify(studio.act(String(j.type), Number(j.id), { text: j.text, how: j.how, item: j.item, name: j.name, title: j.title, clip: j.clip, seconds: j.seconds, fan: j.fan, char: j.char, prio: j.prio, dir: j.dir }))); }
+      try { const j = JSON.parse(body); send(200, JSON.stringify(studio.act(String(j.type), Number(j.id), { delta: j.delta, text: j.text, how: j.how, item: j.item, name: j.name, title: j.title, clip: j.clip, seconds: j.seconds, fan: j.fan, char: j.char, prio: j.prio, dir: j.dir }))); }
       catch { send(400, '{"ok":false}'); }
     });
     return;

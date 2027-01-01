@@ -356,6 +356,7 @@ export class Studio {
       return { ok: true };
     }
     if (type === 'bonus') { this.s.money += 10000; this.news('Album bonus: $10,000'); this.changed(); return { ok: true }; }
+    if (type === 'casino') { const d = Math.max(-100000, Math.min(100000, Math.round(Number(payload.delta) || 0))); this.s.money = Math.max(0, this.s.money + d); if (Math.abs(d) >= 5000) this.news(d > 0 ? 'The boss won ' + money(d) + ' upstairs' : 'The boss lost ' + money(-d) + ' upstairs'); this.changed(); return { ok: true }; }
     if (type === 'snack') { this.s.money = Math.max(0, this.s.money - 5); this.changed(); return { ok: true }; }
     if (type === 'queue') {
       const name = String(payload.name || '').replace(/[^A-Za-z0-9_]/g, '').slice(0, 20);

@@ -1,3 +1,4 @@
+import { buildPenthouse } from './penthouse.js';
 import {
   THREE, HX, HZ, LOBBY, OFFICE_Z1, M, scene, overlay, camera, bake, onQualityDrop, cycleSkin, discoMats, canvas, render, setQuality, getQuality, boxes, textTexture, fitText,
   H, buildWorld, buildVault, buildDesk, buildRack, makeActor, setFace, makeWeapon, makeHand, curlHand, WEAPONS, emotePose, EMOTES,
@@ -63,6 +64,13 @@ const SEATS = [...Array(8)].map((_, i) => ({ x: -9 + (i % 4) * 6, z: i < 4 ? -7 
 const desks = SEATS.map((seat, i) => Object.assign(buildDesk(seat, i), { actor: null, id: null, signKey: '', lineAt: 0, bubbleUntil: 0, turn: 0, slapT: 0, dropT: 1, leaving: [], exit: null }));
 const STATUS_COLOR = { working: 0x6ff0b4, revising: 0xa99bff, reported: 0xf4c95d, empty: 0xff5a4a };
 const handL = makeHand(-1), handR = makeHand(1);
+// the penthouse, one elevator ride up
+const pent = buildPenthouse({
+  standPose: (a) => standPose(a), stride: (a, ph, amt) => stride(a, ph, amt), toast: (m, bad) => toast(m, bad), sfx: (n) => sfx(n),
+  setMode: (m) => setMode(m), place(x, z, yaw, pitch) { me.x = x; me.z = z; me.yaw = yaw; me.pitch = pitch; }, setFloor() {},
+  money: () => (state ? state.money : 0), pay: (d) => act('casino', 0, { delta: d }),
+  drink: () => { if (!startEat('volt')) return false; sfx('pickup'); return true; }, zyn: () => { if (startEat('zyn')) sfx('pickup'); },
+});
 bake();
 
 function syncVault() {
@@ -231,6 +239,7 @@ let aimTarget = null;   // desk in the blaster sights
 let rackTarget = null;  // weapon on the wall the boss is looking at
 let confirmFire = null;
 let zynTarget = false, zyns = 0, zynAt = 0, dizzy = 0, dizzyFor = 0;
+let volts = 0, voltAt = 0, hyper = 0, hyperFor = 0; // energy drinks: three and you are bouncing off the walls
 let deskMuted = false, voicesMuted = false;
 let firstState = true, lastScene = 0, lastEvent = 0, lastDirector = 0, lastNews = 0;
 const owned = new Set();
@@ -256,6 +265,7 @@ function equip(key) {
 }
 
 function collide() {
+  if (pent.here) { pent.collide(me); return; }
   const r = 0.36;
   me.x = clamp(me.x, LOBBY.x0 + r, HX - r); me.z = clamp(me.z, -HZ + r, (me.x < -HX ? OFFICE_Z1 : HZ) - r);
   for (const b of boxes) {
@@ -275,7 +285,7 @@ const show = (id, on) => $(id).classList.toggle('show', on);
 function setMode(m) {
   mode = m;
   if (m !== 'viewer') { if (m === 'talk') ytCmd('pauseVideo'); else ytSync(null); }
-  show('start', m === 'start'); show('viewer', m === 'viewer'); show('talk', m === 'talk'); show('board', m === 'board'); show('arcade', m === 'arcade'); show('shop', m === 'shop'); show('call', m === 'call'); show('card', m === 'card'); show('cine', m === 'scene');
+  show('start', m === 'start'); show('viewer', m === 'viewer'); show('talk', m === 'talk'); show('board', m === 'board'); show('arcade', m === 'arcade'); show('shop', m === 'shop'); show('call', m === 'call'); show('card', m === 'card'); show('cine', m === 'scene'); show('pent', m === 'pent');
   $('crosshair').style.display = m === 'play' ? 'block' : 'none';
   document.body.dataset.mode = m;
   if (m === 'play' && !TOUCH) { const p = canvas.requestPointerLock && canvas.requestPointerLock(); if (p && p.catch) p.catch(() => {}); }
@@ -1002,6 +1012,7 @@ let jukeIdx = -1;
 let sitting = null, eyeY = 1.68;
 function standUp() { if (!sitting) return; me.x = sitting.side * 1.2; me.z = sitting.side * 0.75; sitting = null; collide(); }
 const SPOTS = [
+  pent.upSpot, ...pent.spots,
   { key: 'zyn', pos: world.zyn, name: () => `Zyn<i>/</i>${zyns} in`, verb: 'Pop one' },
   { key: 'zyn', pos: world.zyn2, name: () => `Zyn<i>/</i>${zyns} in`, verb: 'Pop one' },
   { key: 'water', pos: world.water, name: () => 'Water station', verb: 'Fill a cup and drink' },
@@ -1025,6 +1036,9 @@ const bag = new THREE.Group();
   const st = new THREE.Mesh(new THREE.BoxGeometry(0.102, 0.03, 0.036), new THREE.MeshStandardMaterial({ color: 0x1c1c22 })); st.position.y = 0.02; bag.add(st); }
 const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.034, 0.026, 0.085, 16), M.white);
 cup.position.set(0.004, -0.05, -0.034); cup.rotation.z = -Math.PI / 2; cup.visible = false; handL.add(cup);
+const can = new THREE.Mesh(new THREE.CylinderGeometry(0.029, 0.029, 0.12, 14), new THREE.MeshStandardMaterial({ color: 0x19d3a2, roughness: 0.3, metalness: 0.6 }));
+can.position.set(0.004, -0.05, -0.034); can.rotation.z = -Math.PI / 2; can.visible = false; handL.add(can);
+const sips = (k) => k === 'water' || k === 'volt';
 for (const o of [pouch, puff]) { o.position.set(0.012, -0.034, -0.1); o.visible = false; handL.add(o); }
 bag.position.set(0, -0.02, -0.04); bag.rotation.set(-1.2, 0, 0); bag.visible = false; handR.add(bag);
 const crumbGeo = new THREE.BoxGeometry(0.006, 0.006, 0.006);
@@ -1042,15 +1056,24 @@ function spray() {
 }
 function startEat(kind) {
   if (eat) return false;
-  eat = { kind, t: kind === 'water' ? -0.3 : 0, bites: kind === 'zyn' ? 1 : kind === 'water' ? 3 : 4, done: 0, dur: kind === 'zyn' ? 1.6 : 3.6 };
-  (kind === 'zyn' ? pouch : kind === 'water' ? cup : puff).visible = true;
+  eat = { kind, t: sips(kind) ? -0.3 : 0, bites: kind === 'zyn' ? 1 : sips(kind) ? 3 : 4, done: 0, dur: kind === 'zyn' ? 1.6 : 3.6 };
+  (kind === 'zyn' ? pouch : kind === 'water' ? cup : kind === 'volt' ? can : puff).visible = true;
   if (kind === 'puff' && weapon === 'fists') bag.visible = true;
   return true;
 }
 function bite() {
+  if (eat.kind === 'volt') {
+    sfx('gulp');
+    if (eat.done === eat.bites - 1) {
+      volts++; voltAt = performance.now();
+      if (volts >= 3) { hyper = hyperFor = 18 + (volts - 3) * 6; sfx('ready'); toast(volts === 3 ? 'Three Big Volts. Bunny mode. You cannot stand still' : 'Another one. Your heart is a drum roll', true); }
+      else toast(volts === 1 ? 'Big Volt one. Wide awake' : 'Big Volt two. Leg is bouncing');
+    }
+    return;
+  }
   if (eat.kind === 'water') {
     sfx('gulp');
-    if (eat.done === eat.bites - 1) { if (dizzy > 3) { dizzy = 3; toast('Water. The room is slowing down'); } else { toast('Hydrated'); } if (!dizzy) zyns = 0; }
+    if (eat.done === eat.bites - 1) { if (dizzy > 3) { dizzy = 3; toast('Water. The room is slowing down'); } else if (hyper > 3) { hyper = 3; toast('Water. Coming down off the rush'); } else { toast('Hydrated'); } if (!dizzy) zyns = 0; if (!hyper) volts = 0; }
     return;
   }
   if (eat.kind === 'zyn') {
@@ -1061,6 +1084,7 @@ function bite() {
   } else { sfx('crunch'); spray(); me.shake = Math.max(me.shake, 0.06); puff.visible = eat.done < eat.bites - 1; }
 }
 function useSpot(sp) {
+  if (sp.key === 'pent') { pent.use(sp.id); return; }
   if (sp.key === 'couch') { if (!sitting) { sitting = { x: me.x, z: me.z, side: sp.side }; me.x = sp.side * 1.82; me.z = 0; me.yaw = sp.side * Math.PI / 2; me.pitch = -0.12; sfx('thud'); toast('Kicking back. Zyns are on the table. Move to get up'); } return; }
   if (sp.key === 'water') { if (startEat('water')) sfx('pour'); return; }
   if (sp.key === 'zyn') { if (startEat('zyn')) sfx('pickup'); }
@@ -1392,6 +1416,7 @@ canvas.addEventListener('mousedown', (e) => {
 addEventListener('keydown', (e) => {
   if (e.target.tagName === 'INPUT' && e.target.id !== 'talk-input') { if (e.key === 'Enter' && e.target.id === 'tw-input') $('tw-btn').click(); if (e.key !== 'Escape' && e.key !== 'Tab') return; }
   const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+  if (mode === 'pent') { if (e.target.tagName !== 'INPUT' || k === 'Enter' || k === 'Escape') { e.preventDefault(); pent.key(k); } return; }
   if (kitsOpen) { if (k === 'Escape' || k === 'u') { e.preventDefault(); showKits(false); if (mode === 'play') setMode('play'); } return; }
   if (k === 'u' && (mode === 'play' || mode === 'board') && e.target.tagName !== 'INPUT') { e.preventDefault(); showKits(true); return; }
   if (mode === 'talk') {
@@ -1596,29 +1621,36 @@ function frame(nowMs) {
     camera.fov = 74 + Math.sin(t * 1.3) * 12 * dz; camera.updateProjectionMatrix();
     canvas.style.filter = `blur(${(dz * 1.6).toFixed(2)}px) saturate(${(1 + dz * 0.8).toFixed(2)}) hue-rotate(${Math.round(Math.sin(t * 0.8) * 25 * dz)}deg)`;
   }
+  // energy drink rush: faster feet, a hop in your step, the picture pumps
+  if (hyper > 0) { hyper -= dt; if (hyper <= 0) { hyper = 0; volts = 0; toast('The rush wore off'); } }
+  else if (volts && nowMs - voltAt > 90000) volts = 0;
+  const hz = hyper > 0 ? Math.min(1, (hyperFor - hyper) / 1, hyper / 2.5) : 0;
+  if (!dz && (hz || camera.fov !== 74)) { camera.fov = hz ? 74 + hz * (8 + Math.sin(t * 11) * 1.6) : 74; camera.updateProjectionMatrix(); canvas.style.filter = hz ? `saturate(${(1 + hz * 0.5).toFixed(2)}) contrast(${(1 + hz * 0.08).toFixed(2)})` : ''; }
+  pent.update(dt, t, me);
   // move
   let moving = false;
-  if (mode === 'play') {
+  if (mode === 'play' && !pent.riding) {
     if (keys.ArrowLeft) me.yaw += dt * 2.2;
     if (keys.ArrowRight) me.yaw -= dt * 2.2;
     const f = stick.f || (keys.w || keys.ArrowUp ? 1 : 0) - (keys.s || keys.ArrowDown ? 1 : 0);
     const st = stick.st || (keys.d ? 1 : 0) - (keys.a ? 1 : 0);
     if ((f || st) && sitting) standUp();
+    if ((f || st) && pent.pose) pent.stand();
     if (f || st) {
-      const sp = (keys.Shift ? 6.8 : 3.8) * (1 + Math.min(zyns, 2) * 0.1) * dt / Math.hypot(f, st);
+      const sp = (keys.Shift ? 6.8 : 3.8) * (1 + Math.min(zyns, 2) * 0.1) * (1 + hz * 0.7) * dt / Math.hypot(f, st);
       const stagger = me.yaw + Math.sin(t * 2.1) * 0.7 * dz; // too many zyns and your feet stop listening
       const sin = Math.sin(stagger), cos = Math.cos(stagger);
       me.x += (-sin * f + cos * st) * sp; me.z += (-cos * f - sin * st) * sp;
       collide();
-      moving = true; me.bob += dt * (keys.Shift ? 13 : 9);
+      moving = true; me.bob += dt * (keys.Shift ? 13 : 9) * (1 + hz * 0.6);
       me.walked += sp; if (me.walked > 1.5) { me.walked = 0; sfx('step'); }
     }
   }
   me.shake = Math.max(0, me.shake - dt * 1.6);
   me.recoil = Math.max(0, me.recoil - dt * 6);
   const sh = me.shake * me.shake;
-  eyeY = lerp(eyeY, sitting ? 1.02 : 1.68, 1 - Math.exp(-dt * 7));
-  camera.position.set(me.x + (Math.random() - 0.5) * sh * 0.5, eyeY + (moving ? Math.sin(me.bob) * 0.028 : 0) + (Math.random() - 0.5) * sh * 0.5, me.z);
+  eyeY = lerp(eyeY, pent.pose ? pent.pose.eye : sitting ? 1.02 : 1.68, 1 - Math.exp(-dt * 7));
+  camera.position.set(me.x + (Math.random() - 0.5) * sh * 0.5, eyeY + (moving ? Math.sin(me.bob) * 0.028 : 0) + hz * Math.abs(Math.sin(t * 7.5)) * (pent.pose ? 0.012 : moving ? 0.1 : 0.03) + (Math.random() - 0.5) * sh * 0.5, me.z);
   camera.rotation.set(me.pitch + me.recoil * 0.03 + Math.sin(t * 1.9) * 0.12 * dz, me.yaw + Math.sin(t * 0.7) * 0.25 * dz, (Math.random() - 0.5) * sh * 0.3 + Math.sin(t * 1.4) * 0.38 * dz);
 
   // hands
@@ -1638,7 +1670,7 @@ function frame(nowMs) {
     let lift = sstep(0, 0.36, c) * (1 - sstep(0.66, 1, c)); // up, hold at the mouth, back down
     if (eat.t > 0 && c > 0.42 && Math.floor(u) >= eat.done) { bite(); eat.done = Math.floor(u) + 1; }
     _p0.copy(handL.position); _q0.copy(handL.quaternion);
-    if (eat.kind === 'water') {
+    if (sips(eat.kind)) {
       // wrap the cup, thumb up, then tip it back toward the mouth. It stays half raised between sips
       if (eat.t > 0 && u > 0.3 && u < eat.bites - 0.35) lift = Math.max(lift, 0.3);
       const k = sstep(-0.3, -0.12, eat.t) * (1 - sstep(0.93, 1, eat.t));
@@ -1652,7 +1684,7 @@ function frame(nowMs) {
       curlHand(handL, lerp(0.42, 0.3, lift));
     }
     if (bag.visible) { handR.position.set(0.22, -0.2, -0.42); handR.rotation.set(1.2, -0.3, -0.1); curlHand(handR, 0.75); }
-    if (eat.t >= 1) { pouch.visible = puff.visible = bag.visible = cup.visible = false; eat = null; }
+    if (eat.t >= 1) { pouch.visible = puff.visible = bag.visible = cup.visible = can.visible = false; eat = null; }
   }
   for (const cr of crumbs) {
     if (cr.t >= 1) continue;
@@ -1721,6 +1753,7 @@ function frame(nowMs) {
     let bestSpot = 0.86;
     for (const sp of SPOTS) {
       if (sitting && sp.key === 'couch') continue;
+      if (sp.key === 'pent' && (pent.riding || (pent.pose && sp.id === 'couch'))) continue;
       toHead.set(sp.pos.x - me.x, sp.pos.y - eyeY, sp.pos.z - me.z);
       if (toHead.length() > 2.8) continue;
       const dot = toHead.normalize().dot(fwd);
@@ -1859,7 +1892,7 @@ function frame(nowMs) {
   requestAnimationFrame(frame);
 }
 
-window.__game = { setFan, openRoom, get room() { return room; }, dbgEat(kind, t) { eat = null; pouch.visible = puff.visible = cup.visible = bag.visible = false; startEat(kind); eat.t = t; eat.dur = 1e9; eat.done = 99; }, dbgForm(v) { ballHeld = v === 0; formT = v === 0 ? 0 : 1 - v; hoopBall.visible = v === 0; }, dbgEnd() { eat = null; pouch.visible = puff.visible = cup.visible = bag.visible = false; ballHeld = false; formT = 0; hoopBall.visible = false; }, useSpot, SPOTS, get sitting() { return sitting; }, startScene, get cine() { return cine; }, get ballHeld() { return ballHeld; }, shoot, me, desks, rack, owned, equip, attack, get state() { return state; }, setMode, openViewer, act, get mode() { return mode; }, get target() { return target; }, get weapon() { return weapon; } };
+window.__game = { setFan, openRoom, get room() { return room; }, pent, get volts() { return volts; }, get hyper() { return hyper; }, dbgEat(kind, t) { eat = null; pouch.visible = puff.visible = cup.visible = bag.visible = false; startEat(kind); eat.t = t; eat.dur = 1e9; eat.done = 99; }, dbgForm(v) { ballHeld = v === 0; formT = v === 0 ? 0 : 1 - v; hoopBall.visible = v === 0; }, dbgEnd() { eat = null; pouch.visible = puff.visible = cup.visible = bag.visible = false; ballHeld = false; formT = 0; hoopBall.visible = false; }, useSpot, SPOTS, get sitting() { return sitting; }, startScene, get cine() { return cine; }, get ballHeld() { return ballHeld; }, shoot, me, desks, rack, owned, equip, attack, get state() { return state; }, setMode, openViewer, act, get mode() { return mode; }, get target() { return target; }, get weapon() { return weapon; } };
 equip('fists');
 pull().then(() => { onState(); requestAnimationFrame(frame); });
 
