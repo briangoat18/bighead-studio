@@ -100,7 +100,7 @@ const fail = (code, error) => Object.assign(new Error(error), { code });
 
 async function route(req, url, ip) {
   const p = url.pathname, M = req.method;
-  if (M === 'GET' && (p === '/' || p === '/health')) return { ok: true, service: 'bighead-studio' };
+  if (M === 'GET' && p === '/health') return { ok: true, service: 'bighead-studio' };
 
   if (M === 'POST' && (p === '/api/signup' || p === '/api/login')) {
     if (limited('auth:' + ip, 12, 6e4)) throw fail(429, 'Too many tries. Wait a minute and try again.');
@@ -227,7 +227,26 @@ async function route(req, url, ip) {
   throw fail(404, 'Not found.');
 }
 
+// The game's own pages. This server can also be the website, so the site gets https from the same host as the accounts.
+const PUBLIC = path.join(path.dirname(new URL(import.meta.url).pathname), '..', 'public');
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8', '.wav': 'audio/wav', '.mp3': 'audio/mpeg' };
+function page(req, res) {
+  let rel; try { rel = decodeURIComponent(new URL(req.url, 'http://x').pathname); } catch (e) { return false; }
+  if (rel === '/health' || rel.startsWith('/api/')) return false;
+  if (req.headers['x-forwarded-proto'] === 'http') { res.writeHead(301, { Location: 'https://' + req.headers.host + req.url }); res.end(); return true; }
+  if (rel.endsWith('/')) rel += 'index.html';
+  const file = path.normalize(path.join(PUBLIC, rel));
+  if (!file.startsWith(PUBLIC + path.sep) || path.basename(file).startsWith('.')) { res.writeHead(403); res.end(); return true; }
+  fs.readFile(file, (err, data) => {
+    if (err) { res.writeHead(404, { 'Content-Type': 'text/plain' }); return res.end('Not found'); }
+    res.writeHead(200, { 'Content-Type': TYPES[path.extname(file).toLowerCase()] || 'application/octet-stream', 'Cache-Control': file.includes(path.sep + 'vendor' + path.sep) || file.includes(path.sep + 'brand' + path.sep) ? 'public, max-age=86400' : 'public, max-age=60', 'X-Content-Type-Options': 'nosniff' });
+    res.end(req.method === 'HEAD' ? undefined : data);
+  });
+  return true;
+}
+
 http.createServer(async (req, res) => {
+  if ((req.method === 'GET' || req.method === 'HEAD') && page(req, res)) return;
   const origin = ORIGINS.has(req.headers.origin) ? req.headers.origin : '';
   if (req.method === 'OPTIONS') return send(res, origin ? 204 : 403, null, origin);
   const ip = String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim();
