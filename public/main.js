@@ -6,7 +6,7 @@ import {
 import { clean } from './shared/clean.js';
 import { cleanChar, charOpts } from './shared/char.js';
 import * as acct from './account.js';
-import { clips, loadClip, Player, exportWav, exportSong, exportTape, audioStream, liveStream, download, sfx, audio, listKits, loadKit, addKitFiles, kitState, setFloorKit, setProducerKit, removeKit } from './audio.js';
+import { clips, loadClip, Player, exportWav, exportSong, exportTape, audioStream, liveStream, download, sfx, audio, listKits, loadKit, addKitFiles, kitState, setFloorKit, setProducerKit, removeKit, kitSounds, setSound, kitOverrides, previewSound } from './audio.js';
 import { connectTwitch } from './twitch.js';
 import { Studio } from './shared/studio.js';
 import { DRUMS, fileSafe, beatToMidi } from './shared/beat.js';
@@ -817,14 +817,45 @@ const kitDb = (() => {
   const run = async (mode, fn) => { const d = await open(); return new Promise((res, rej) => { const tx = d.transaction('kits', mode), q = fn(tx.objectStore('kits')); tx.oncomplete = () => res(q && q.result); tx.onerror = tx.onabort = () => rej(tx.error); }); };
   return { put: (kit) => run('readwrite', (st) => st.put(kit)).catch(() => false), del: (name) => run('readwrite', (st) => st.delete(name)).catch(() => false), all: () => run('readonly', (st) => st.getAll()).catch(() => []) };
 })();
+// every file in a kit: what it was sorted as, with a way to fix it by hand
+const KIT_ORDER = ['kick', 'snare', 'clap', 'hat', 'openhat', 'perc', 'cowbell', '808', 'melodic', 'loop'];
+const KIT_LABEL = { kick: ['Kick', 'Kicks'], snare: ['Snare', 'Snares'], clap: ['Clap', 'Claps'], hat: ['Hat', 'Hats'], openhat: ['Open hat', 'Open hats'], perc: ['Perc', 'Percs'], cowbell: ['Cowbell', 'Cowbells'], 808: ['808', '808s'], melodic: ['Melody sound', 'Melody sounds'], loop: ['Melody loop', 'Melody loops'], skip: ['Not used', 'Not used'] };
+const NOTE_LABEL = ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
+let kitShown = '';
+function saveKitFixes(name) { kitDb.all().then((all) => { const rec = all.find((k) => k.name === name); if (rec) { rec.over = kitOverrides(name); kitDb.put(rec); } }); deskPlayer.stop(); }
+function kitDetail(name) {
+  const el = (tag, cls, txt) => Object.assign(document.createElement(tag), { className: cls || '', textContent: txt || '' });
+  const box = el('div', 'kits-sounds'), sounds = kitSounds(name);
+  box.append(el('div', 'fine', 'Each producer picks their own kick, snare, 808 and melody from this list, so the more you load the more their beats differ. If a sound is sorted wrong, change it here. An 808 or melody sound that plays out of key has the wrong note set: pick the note the file really plays.'));
+  for (const s of sounds.slice().sort((a, b) => KIT_ORDER.concat('skip').indexOf(a.type) - KIT_ORDER.concat('skip').indexOf(b.type) || a.path.localeCompare(b.path))) {
+    const row = el('div', 'kits-snd' + (s.type === 'skip' ? ' off' : '')), play = el('button', 'mini', 'Play'), nm = el('span', '', s.file), type = el('select');
+    nm.title = s.path; play.addEventListener('click', () => { audio(); previewSound(name, s.i); });
+    for (const t of KIT_ORDER.concat('skip')) type.append(new Option(KIT_LABEL[t][0], t)); type.value = s.type;
+    type.addEventListener('change', () => { setSound(name, s.i, { type: type.value }); saveKitFixes(name); renderKits(); });
+    row.append(play, nm);
+    if (s.guess) row.append(el('i', '', 'guessed'));
+    if (s.type === '808' || s.type === 'melodic' || s.type === 'loop') {
+      const note = el('select'); note.title = 'The note this sound plays';
+      if (s.type === 'loop') note.append(new Option('Key ?', ''));
+      NOTE_LABEL.forEach((n, i) => note.append(new Option(n, i))); note.value = s.root == null ? '' : s.root;
+      note.addEventListener('change', () => { if (note.value !== '') { setSound(name, s.i, { root: +note.value }); saveKitFixes(name); } });
+      row.append(note);
+    }
+    row.append(type); box.append(row);
+  }
+  return box;
+}
 function renderKits() {
   const st = kitState(), el = (tag, cls, txt) => Object.assign(document.createElement(tag), { className: cls || '', textContent: txt || '' });
   const list = $('kits-list'); list.textContent = '';
   if (!st.kits.length) list.append(el('div', 'fine', 'No kits loaded yet. The producers are on the built in sounds.'));
   for (const k of st.kits) {
-    const row = el('div', 'kits-row'), x = el('button', 'mini', 'Remove');
-    x.addEventListener('click', () => { removeKit(k.name); kitDb.del(k.name); saveKits(); renderKits(); });
-    row.append(el('b', '', k.name), el('span', '', k.parts.length + ' sounds: ' + k.parts.join(', ')), x); list.append(row);
+    const row = el('div', 'kits-row'), x = el('button', 'mini', 'Remove'), see = el('button', 'mini', kitShown === k.name ? 'Hide sounds' : 'Sounds');
+    x.addEventListener('click', () => { removeKit(k.name); kitDb.del(k.name); if (kitShown === k.name) kitShown = ''; saveKits(); renderKits(); });
+    see.addEventListener('click', () => { kitShown = kitShown === k.name ? '' : k.name; renderKits(); });
+    const c = k.counts, say = KIT_ORDER.filter((t) => c[t]).map((t) => c[t] + ' ' + (c[t] === 1 ? KIT_LABEL[t][0] : KIT_LABEL[t][1]).toLowerCase()).join(', ');
+    row.append(el('b', '', k.name), el('span', '', say + (c.skip ? ', ' + c.skip + ' not used' : '') + (k.failed ? ', ' + k.failed + ' could not be read' : '')), see, x); list.append(row);
+    if (kitShown === k.name) list.append(kitDetail(k.name));
   }
   const opts = (sel, first, value) => { sel.textContent = ''; for (const [v, t] of first) sel.append(new Option(t, v)); for (const k of st.kits) sel.append(new Option(k.name, k.name)); sel.value = value; if (sel.selectedIndex < 0) sel.selectedIndex = 0; };
   opts($('kits-floor'), [['', 'Built in sounds']], st.floor);
@@ -844,14 +875,17 @@ function showKits(on) { kitsOpen = on; show('kits', on); if (on) { if (document.
 {
   const add = async (files) => {
     files = [...files]; if (!files.length) return;
-    const first = !kitState().kits.length, kit = await addKitFiles(files).catch(() => null);
-    if (!kit) { toast('None of those files had kick, snare, hat, clap, perc or 808 in the name', true); return; }
+    const first = !kitState().kits.length;
+    toast('Reading ' + files.length + (files.length === 1 ? ' file' : ' files') + '...');
+    const kit = await addKitFiles(files, '', {}, (i, n) => { $('kit-note').textContent = 'Reading ' + i + ' of ' + n; }).catch(() => null);
+    if (!kit) { toast('None of those were sound files the browser could read', true); renderKits(); return; }
     if (first) setFloorKit(kit.name); // the first kit goes straight onto the floor
-    const used = new Set(Object.values(kit.parts)), keep = [];
-    for (const f of files) if (used.has(f.name)) { used.delete(f.name); keep.push({ name: f.name, type: f.type, buf: await f.arrayBuffer() }); }
-    const kept = await kitDb.put({ name: kit.name, files: keep });
-    saveKits(); renderKits(); deskPlayer.stop();
-    toast(kit.name + ' is loaded' + (first ? '. The whole floor uses it now' : '. Pick who uses it') + (kept === false ? '. It could not be saved on this device, so it lasts until you close the page' : ''));
+    const keep = [];
+    for (const f of files) { const path = f.webkitRelativePath || f.name; if (kit.paths.has(path)) { kit.paths.delete(path); keep.push({ name: f.name, path, type: f.type, buf: await f.arrayBuffer() }); } }
+    const kept = await kitDb.put({ name: kit.name, files: keep, over: {} });
+    kitShown = kit.name; saveKits(); renderKits(); deskPlayer.stop();
+    const st = kitState().kits.find((k) => k.name === kit.name), off = st ? (st.counts.skip || 0) : 0;
+    toast(kit.name + ': ' + kit.count + ' sounds loaded' + (off ? ', ' + off + ' not used' : '') + (first ? '. The whole floor uses it now' : '. Pick who uses it') + '. Check the list' + (kept === false ? '. It could not be saved on this device, so it lasts until you close the page' : ''));
   };
   $('kit-open').addEventListener('click', () => showKits(true));
   $('kits-close').addEventListener('click', () => showKits(false));
@@ -865,7 +899,7 @@ function showKits(on) { kitsOpen = on; show('kits', on); if (on) { if (document.
     $('kit-note').textContent = 'Your saved kits load on your first click';
     const go = async () => { // sound needs a click first
       removeEventListener('pointerdown', go);
-      for (const k of saved) { const got = await addKitFiles(k.files.map((f) => new File([f.buf], f.name, { type: f.type })), k.name).catch(() => null); if (got && got.name !== k.name) removeKit(got.name); }
+      for (const k of saved) { const got = await addKitFiles(k.files.map((f) => ({ file: new File([f.buf], f.name, { type: f.type }), path: f.path || f.name })), k.name, k.over || {}).catch(() => null); if (got && got.name !== k.name) removeKit(got.name); }
       for (const k of found) await loadKit(k).catch(() => '');
       let by = {}; try { by = JSON.parse(localStorage.getItem('bhs_kit_by')) || {}; } catch (e) { /* none saved */ }
       setFloorKit(localStorage.getItem('bhs_kit') || ''); for (const who in by) setProducerKit(who, by[who]);

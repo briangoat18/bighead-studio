@@ -354,3 +354,14 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 body.touch #pent button kbd { display: none; }
 body.touch[data-mode=pent] #t-close { display: none; }
 @media (max-height: 520px) { #pent { padding: 8px 10px; bottom: calc(8px + env(safe-area-inset-bottom)); } #pent .p-top { font-size: 14px; } #pent .p-msg { font-size: 15px; margin-top: 4px; } #pent .p-btns { margin-top: 6px; } #pent button { padding: 8px 11px; font-size: 13px; } }
+
+/* the list of every sound in a kit */
+.kits-sounds { margin: 2px 0 10px; padding: 10px 12px; border: 1px solid var(--hair); border-radius: 14px; background: rgba(255,255,255,.02); max-height: 46vh; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #3a3a44 transparent; }
+.kits-snd { display: flex; align-items: center; gap: 8px; padding: 5px 0; border-bottom: 1px solid var(--hair); font-size: 12.5px; }
+.kits-snd:last-child { border-bottom: 0; }
+.kits-snd span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--bone); }
+.kits-snd.off span { color: var(--faint); }
+.kits-snd i { font-style: normal; font-size: 10.5px; letter-spacing: .06em; text-transform: uppercase; color: #f4c95d; }
+.kits-snd select { background: var(--s1); border: 1px solid var(--hair2); border-radius: 10px; color: var(--bone); padding: 5px 7px; font-size: 12px; }
+.kits-snd .mini { padding: 4px 9px; font-size: 11px; }
+.kits-card { width: min(720px, 94vw); }
