@@ -9,7 +9,7 @@ export default [
   { title: 'Witchblades', artist: 'Lil Peep and Lil Tracy', award: 'Produced by Bighead', tone: 'platinum', image: '' },
   { title: 'Favorite Dress', artist: 'Lil Tracy and Lil Peep', award: 'Produced by Bighead', tone: 'gold', image: '' },
   { title: 'Molly', artist: 'Lil Pump', award: 'Produced by Bighead and Ronny J', tone: 'gold', image: '' },
-  { title: 'Flex Like Ouu', artist: 'Lil Pump', award: 'Produced by Bighead', tone: 'gold', image: '' },
+  { title: 'Hat4Hat', artist: 'Kankan', award: 'Produced by Bighead', tone: 'gold', image: '' },
   { title: 'Benz Truck', artist: 'Lil Peep', award: 'Produced by Bighead', tone: 'gold', image: '' },
   { title: 'Overdose', artist: 'YoungBoy Never Broke Again', award: 'Produced by Bighead', tone: 'gold', image: '' },
 ];
