@@ -300,3 +300,21 @@ body.touch.fanmode #stats span:nth-child(3) { display: none; } body.touch.fanmod
 /* the line on the Tab screen */
 #room-info .row.line button { flex: none; } #room-info .row.line button:disabled { opacity: .3; }
 .door-set select { background: var(--s1); border: 1px solid var(--hair2); border-radius: 12px; color: var(--bone); padding: 7px 10px; font-size: 13px; } #kit-note { color: var(--mute); font-size: 12px; }
+
+/* phones: stop Safari from blowing text up when turned sideways, and keep menus clear of the notch */
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+.overlay { padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); box-sizing: border-box; }
+@media (max-width: 900px), (max-height: 520px) {
+  .sheet, .board-card, .talk-card { width: auto; max-width: 100%; box-sizing: border-box; }
+  .sheet, .board-card { width: 100%; }
+  .overlay { padding: max(8px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left)); }
+}
+@media (max-height: 520px) {
+  .board-card { padding: 14px 16px 16px; gap: 14px 18px; font-size: 13px; max-height: 100%; }
+  .board-card h2, .board-card h3 { font-size: 20px; }
+  .board-card .eyebrow { padding-right: 96px; }
+  #roster, #vault { max-height: none; overflow: visible; margin-top: 8px; }
+  .board-card input, .board-card select, .board-card button { font-size: 13px; }
+  .sheet { max-height: 100%; font-size: 13px; }
+  #t-close { padding: 8px 14px; font-size: 13px; }
+}
