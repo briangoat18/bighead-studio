@@ -85,6 +85,7 @@
       <div><kbd>M</kbd> <kbd>N</kbd><span>Mute desks, voices</span></div>
       <div><kbd>P</kbd><span>Graphics high or fast</span></div>
       <div><kbd>K</kbd><span>Pay when someone asks</span></div>
+      <div><kbd>U</kbd><span>Sound kits, yours or per producer</span></div>
       <div><kbd>[</kbd> <kbd>C</kbd><span>Clip recorder, save clip</span></div>
     </div>
     <div class="start-pick">
@@ -144,6 +145,18 @@
 <div id="shop" class="overlay"><div class="talk-card"><div class="eyebrow">Label laptop</div><div id="shop-money"></div><div id="shop-list"></div><div class="fine"><kbd>E</kbd> Close</div></div></div>
 <div id="call" class="overlay"><div class="talk-card"><div class="eyebrow">Intercom. Who do you want in your office?</div><div id="call-list"></div><div class="fine"><kbd>E</kbd> Never mind</div></div></div>
 <div id="card" class="overlay"><div class="card-wrap"><canvas id="card-canvas" width="1200" height="675"></canvas><div class="card-btns"><button class="mini" id="card-save">Save image</button><button class="mini" id="card-tape">Download the tape</button><button class="mini" id="card-close">Close</button></div></div></div>
+<div id="kits" class="overlay"><div class="kits-card">
+  <button class="mini" id="kits-close">Close</button>
+  <div class="eyebrow">Sound kits</div>
+  <h3>Your sounds, their beats</h3>
+  <p class="fine">Load your own one shot samples and the producers build their beats with them. Name the files kick, snare, clap, hat, open hat, perc or 808. They are saved on this device, so they are still here next time, and are never uploaded.</p>
+  <div class="kits-btns"><button class="mini" id="kits-add">Add sound files</button> <button class="mini" id="kits-addf">Add a whole folder</button>
+    <input id="kits-files" type="file" accept="audio/*,.wav,.mp3,.ogg,.flac,.m4a,.aif,.aiff" multiple hidden><input id="kits-folder" type="file" webkitdirectory multiple hidden></div>
+  <div id="kits-list"></div>
+  <div class="eyebrow">Who uses what</div>
+  <div class="kits-row"><b>The whole floor</b><select id="kits-floor"></select></div>
+  <div id="kits-prods"></div>
+</div></div>
 <div id="board" class="overlay">
   <div class="board-card">
     <div class="board-col">
@@ -160,7 +173,7 @@
       <div class="subs-btns"><button class="mini" id="subs-import">Import song files</button> <button class="mini" id="room-open">Open live room</button><input id="subs-file" type="file" accept="audio/*,.mp3,.wav,.m4a,.ogg,.flac" multiple hidden></div>
       <div class="fine">MP3 or WAV, exported from FL Studio or anything else. Name files like <b>viewername - title.mp3</b>. You can also drag files onto the game.</div>
       <div class="door-set">Seat price $ <input id="door-price" type="number" min="0" max="500" placeholder="0 is free"> Priority seat $ <input id="door-prio" type="number" min="0" max="500" placeholder="0 is off"> Payment link <input id="door-link" maxlength="200" autocomplete="off" placeholder="https:// your Stripe, PayPal or Cash App link"></div>
-      <div class="door-set" id="kit-row">Sound kit <select id="kit-pick"><option value="">Built in sounds</option></select> <button class="mini" id="kit-load">Load your own kit</button><input id="kit-files" type="file" accept="audio/*,.wav,.mp3,.ogg,.flac,.m4a,.aif,.aiff" multiple hidden> <span id="kit-note"></span><div class="fine">Pick your own one shot samples and the producers build their beats with them. Name the files kick, snare, clap, hat, open hat, perc or 808. They stay on your device and are never uploaded.</div></div>
+      <div class="door-set" id="kit-row">Sound kits <button class="mini" id="kit-open">Open sound kits</button> <span id="kit-note"></span></div>
       <div id="acct"></div>
       <div id="room-info"></div>
       <div id="subs-board"></div>

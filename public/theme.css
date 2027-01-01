@@ -157,7 +157,7 @@ body.page { background: radial-gradient(120% 50% at 50% 0, #2a060b 0, #0a0507 40
 .page #v-word { font: 700 96px/1 var(--disp); letter-spacing: .02em; color: #fff; text-shadow: 0 6px 0 var(--red), 0 0 40px rgba(229,24,42,.8); }
 .page #v-flash { background: var(--red); }
 .page #v-end { background: rgba(4,4,6,.9); backdrop-filter: blur(8px); } .page #v-end h2 { font: 700 84px/.9 var(--disp); letter-spacing: .02em; color: var(--red2); }
-.sheet, .board-card, #roster, #vault, body.page, #phone { scrollbar-width: thin; scrollbar-color: #3a3a44 transparent; }
+.sheet, .board-card, .kits-card, #roster, #vault, body.page, #phone { scrollbar-width: thin; scrollbar-color: #3a3a44 transparent; }
 
 .page #who { background: var(--s1); border-color: var(--hair); } .page #who b { font: 700 20px/1 var(--disp); letter-spacing: .04em; text-transform: uppercase; } .page input[readonly] { color: var(--mute); }
 .page #auth .seg { margin-bottom: 4px; }
@@ -318,3 +318,15 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
   .sheet { max-height: 100%; font-size: 13px; }
   #t-close { padding: 8px 14px; font-size: 13px; }
 }
+
+/* sound kits menu */
+#kits { z-index: 30; }
+.kits-card { position: relative; width: min(620px, 94vw); max-height: 88vh; max-height: 88dvh; overflow-y: auto; box-sizing: border-box; padding: 24px 26px; background: rgba(12,12,15,.98); border: 1px solid var(--hair2); border-radius: 20px; box-shadow: 0 40px 100px -20px rgba(0,0,0,.9); }
+.kits-card h3 { font: 700 26px/1 var(--disp); letter-spacing: .04em; text-transform: uppercase; margin: 6px 0 8px; }
+.kits-card .eyebrow { margin-top: 18px; } .kits-card .eyebrow:first-of-type { margin-top: 0; }
+#kits-close { position: absolute; top: 16px; right: 16px; }
+.kits-btns { margin: 12px 0 10px; display: flex; gap: 8px; flex-wrap: wrap; }
+.kits-row { display: flex; align-items: center; gap: 10px; padding: 9px 0; border-bottom: 1px solid var(--hair); font-size: 13px; }
+.kits-row b { min-width: 96px; color: var(--bone); } .kits-row span { flex: 1; color: var(--mute); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kits-row select { background: var(--s1); border: 1px solid var(--hair2); border-radius: 12px; color: var(--bone); padding: 7px 10px; font-size: 13px; max-width: 190px; }
+@media (max-height: 520px) { .kits-card { padding: 14px 16px; max-height: 100%; } .kits-card h3 { font-size: 20px; } }

@@ -130,30 +130,42 @@ let shaperCurve = null;
 // ---------- sound kits ----------
 // A kit is a folder of one shot samples in public/kits. When one is picked, the producers' drums (and the 808, if
 // the kit has one) play those samples in place of the built in sounds. Anything the kit is missing stays built in.
-let KIT = {}; let kitName = '';
-export const currentKit = () => kitName;
+// Sound kits. Any number can be loaded; the floor has one, and any producer can be given their own.
+const KITS = new Map(); // name -> { bufs: { kick: AudioBuffer, ... }, parts: { kick: 'file name', ... } }
+let floorKit = ''; const prodKit = new Map(); // producer name -> kit name, or '*builtin' for the built in sounds
+const kitOf = (beat) => { const own = beat && prodKit.get(beat.by); const name = own === undefined ? floorKit : own === '*builtin' ? '' : own; const k = KITS.get(name); return k ? k.bufs : NOKIT; };
+const NOKIT = {};
+export const currentKit = () => floorKit;
+export const kitState = () => ({ kits: [...KITS].map(([name, k]) => ({ name, parts: Object.keys(k.parts) })), floor: floorKit, producers: Object.fromEntries(prodKit) });
+export function setFloorKit(name) { floorKit = KITS.has(name) ? name : ''; }
+export function setProducerKit(who, name) { if (name === '*builtin' || KITS.has(name)) prodKit.set(who, name); else prodKit.delete(who); }
+export function removeKit(name) { KITS.delete(name); if (floorKit === name) floorKit = ''; for (const [who, k] of prodKit) if (k === name) prodKit.delete(who); }
 export async function listKits() { try { const r = await fetch('api/kits'); return r.ok ? (await r.json()).kits : []; } catch (e) { return []; } }
-export async function useKit(kit) {
-  if (!kit) { KIT = {}; kitName = ''; return 0; }
-  const c = audio(), next = {};
+// a kit folder that sits next to the game (only when the game runs from a folder on this computer)
+export async function loadKit(kit) {
+  if (KITS.has(kit.name)) return kit.name;
+  const c = audio(), bufs = {}, parts = {};
   await Promise.all(Object.entries(kit.files).map(async ([part, url]) => {
-    try { next[part] = await c.decodeAudioData(await (await fetch(encodeURI(url))).arrayBuffer()); } catch (e) { /* a file the browser cannot read: keep the built in sound */ }
+    try { bufs[part] = await c.decodeAudioData(await (await fetch(encodeURI(url))).arrayBuffer()); parts[part] = url.split('/').pop(); } catch (e) { /* a file the browser cannot read: keep the built in sound */ }
   }));
-  KIT = next; kitName = kit.name; return Object.keys(next).length;
+  if (!Object.keys(bufs).length) return '';
+  KITS.set(kit.name, { bufs, parts }); return kit.name;
 }
 // A kit picked straight from the player's own files. Nothing is uploaded: the samples are read and kept in this browser tab.
 const KIT_WORDS = [['openhat', /open|(^|[^a-z])oh([^a-z]|$)/], ['hat', /hat|(^|[^a-z])hh([^a-z]|$)/], ['808', /808|sub|bass/], ['kick', /kick|(^|[^a-z])bd([^a-z]|$)/], ['snare', /snare|(^|[^a-z])sd([^a-z]|$)/], ['clap', /clap/], ['cowbell', /cowbell|bell/], ['perc', /perc|rim|tom|shaker|snap/]];
-export async function useKitFiles(files) {
-  const c = audio(), next = {}, used = {};
+export async function addKitFiles(files, name) {
+  const c = audio(), bufs = {}, parts = {};
   const list = [...files].filter((f) => /\.(wav|mp3|ogg|flac|m4a|aiff?)$/i.test(f.name) && f.size < 12e6).sort((a, b) => a.name.localeCompare(b.name));
   for (const f of list) {
-    const m = KIT_WORDS.find(([, re]) => re.test(f.name.toLowerCase())); if (!m || next[m[0]]) continue;
-    try { next[m[0]] = await c.decodeAudioData(await f.arrayBuffer()); used[m[0]] = f.name; } catch (e) { /* not a sound the browser can read */ }
+    const m = KIT_WORDS.find(([, re]) => re.test(f.name.toLowerCase())); if (!m || bufs[m[0]]) continue;
+    try { bufs[m[0]] = await c.decodeAudioData(await f.arrayBuffer()); parts[m[0]] = f.name; } catch (e) { /* not a sound the browser can read */ }
   }
-  if (!Object.keys(next).length) return null;
+  if (!Object.keys(bufs).length) return null;
   const folder = list[0] && list[0].webkitRelativePath ? list[0].webkitRelativePath.split('/')[0] : '';
-  KIT = next; kitName = folder || 'Your kit';
-  return { name: kitName, parts: used };
+  let base = String(name || folder || 'Kit').slice(0, 30).trim() || 'Kit', nm = base, n = 2;
+  while (KITS.has(nm)) nm = base + ' ' + n++;
+  KITS.set(nm, { bufs, parts });
+  return { name: nm, parts };
 }
 function sample(c, bus, buf, t, v, { rate = 1, dur = 0, wet = 0 } = {}) {
   const src = c.createBufferSource(); src.buffer = buf; src.playbackRate.value = rate;
@@ -163,8 +175,8 @@ function sample(c, bus, buf, t, v, { rate = 1, dur = 0, wet = 0 } = {}) {
   if (wet) { const w = c.createGain(); w.gain.value = wet; g.connect(w).connect(bus.wet); }
   src.start(t); if (dur) src.stop(t + dur + 0.08);
 }
-const hit = (c, bus, name, t, v) => (KIT[name] ? sample(c, bus, KIT[name], t, v * 0.8, { wet: name === 'snare' || name === 'clap' ? 0.25 : 0 }) : DRUM[name](c, bus, t, v));
-function bass808(c, bus, t, midi, dur) {
+const hit = (c, bus, K, name, t, v) => (K[name] ? sample(c, bus, K[name], t, v * 0.8, { wet: name === 'snare' || name === 'clap' ? 0.25 : 0 }) : DRUM[name](c, bus, t, v));
+function bass808(c, bus, t, midi, dur, vel = 1) {
   if (!shaperCurve) {
     shaperCurve = new Float32Array(1024);
     for (let i = 0; i < 1024; i++) { const x = (i / 512 - 1) * 2.2; shaperCurve[i] = Math.tanh(x); }
@@ -183,7 +195,7 @@ function bass808(c, bus, t, midi, dur) {
   g.gain.setValueAtTime(0.75, t + hold * 0.6);
   g.gain.exponentialRampToValueAtTime(0.0001, t + hold + 0.12);
   const post = c.createGain();
-  post.gain.value = 0.62;
+  post.gain.value = 0.62 * vel;
   o.connect(g).connect(sh).connect(post).connect(bus.input);
   o.start(t); o.stop(t + hold + 0.2);
 }
@@ -242,20 +254,21 @@ export function scheduleLoop(c, bus, beat, t0, layers = 4, parts = null) {
   const step = 60 / beat.bpm / 4;
   const total = beat.bars * 16;
   const at = (i) => t0 + i * step + (i % 2 ? beat.swing * step : 0);
+  const K = kitOf(beat), mix = beat.mix || {}, lv = (k) => (mix[k] == null ? 1 : mix[k]);
   if (on.d) for (const name of DRUMS) {
     const row = beat.drums[name];
     for (let i = 0; i < total; i++) {
       const ch = row[i];
       if (ch === '.') continue;
-      if (ch === 'r') { hit(c, bus, name, at(i), 0.8); hit(c, bus, name, at(i) + step / 2, 0.65); }
-      else hit(c, bus, name, at(i), ch === 'X' ? 1.15 : 0.9);
+      if (ch === 'r') { hit(c, bus, K, name, at(i), 0.8 * lv(name)); hit(c, bus, K, name, at(i) + step / 2, 0.65 * lv(name)); }
+      else hit(c, bus, K, name, at(i), (ch === 'X' ? 1.15 : 0.9) * lv(name));
     }
   }
   // a kit 808 is taken to be tuned to C, the usual way kits ship them, and is pitched from there
-  if (on.b) for (const [s, m, len] of beat.bass) { if (KIT['808']) sample(c, bus, KIT['808'], at(s), 0.85, { rate: Math.pow(2, (((m % 12) + 12) % 12 > 6 ? ((m % 12) - 12) : (m % 12)) / 12), dur: len * step }); else bass808(c, bus, at(s), m, len * step); }
+  if (on.b) for (const [s, m, len] of beat.bass) { if (K['808']) sample(c, bus, K['808'], at(s), 0.85 * lv('bass'), { rate: Math.pow(2, (((m % 12) + 12) % 12 > 6 ? ((m % 12) - 12) : (m % 12)) / 12), dur: len * step }); else bass808(c, bus, at(s), m, len * step, lv('bass')); }
   if (on.m) {
-    for (const [s, m, len] of beat.melody.notes) synth(c, bus, beat.melody.sound, at(s), m, len * step);
-    for (const [s, ms, len] of beat.chords.notes) for (const m of ms) synth(c, bus, beat.chords.sound, at(s), m, len * step, 0.7);
+    for (const [s, m, len] of beat.melody.notes) synth(c, bus, beat.melody.sound, at(s), m, len * step, lv('melody'));
+    for (const [s, ms, len] of beat.chords.notes) for (const m of ms) synth(c, bus, beat.chords.sound, at(s), m, len * step, 0.7 * lv('chords'));
   }
   return total * step;
 }

@@ -5,7 +5,7 @@ import {
 import { clean } from './shared/clean.js';
 import { cleanChar, charOpts } from './shared/char.js';
 import * as acct from './account.js';
-import { clips, loadClip, Player, exportWav, exportSong, exportTape, audioStream, liveStream, download, sfx, audio, listKits, useKit, useKitFiles } from './audio.js';
+import { clips, loadClip, Player, exportWav, exportSong, exportTape, audioStream, liveStream, download, sfx, audio, listKits, loadKit, addKitFiles, kitState, setFloorKit, setProducerKit, removeKit } from './audio.js';
 import { connectTwitch } from './twitch.js';
 import { Studio } from './shared/studio.js';
 import { DRUMS, fileSafe, beatToMidi } from './shared/beat.js';
@@ -568,8 +568,14 @@ async function openRoom() {
   }
   const peer = new window.Peer('bhstudio-' + code);
   room = { code, peer, listeners: new Set(), mediaKey: '', conns: new Map(), seated: new Set(), told: new Set(), live: false, people: 0, door: [], mods: new Set(), byPid: new Map(), modKey: key || [...Array(12)].map(() => 'abcdefghijkmnpqrstuvwxyz23456789'[Math.floor(Math.random() * 31)]).join(''), sent: '' };
-  peer.on('open', () => { room.live = true; toast('Live room ' + code + ' is open'); sfx('hired'); renderRoom(); });
-  peer.on('error', (e) => { if (!room.live) { toast('Could not open a live room. Try again', true); room = null; renderRoom(); } });
+  peer.on('open', () => { openRoom.retried = false; room.live = true; toast('Live room ' + code + ' is open'); sfx('hired'); renderRoom(); });
+  peer.on('error', async (e) => {
+    if (!room || room.peer !== peer || room.live) return;
+    room = null; try { peer.destroy(); } catch (x) { /* closed */ }
+    // after a refresh the old room code can stay held for a while: close that room and open a fresh one
+    if (e && e.type === 'unavailable-id' && acct.API && !openRoom.retried) { openRoom.retried = true; await acct.call('POST', '/api/rooms/' + code + '/close'); toast('Opening a fresh room'); openRoom(); return; }
+    toast('Could not open a live room. Try again', true); renderRoom();
+  });
   peer.on('disconnected', () => { try { peer.reconnect(); } catch (e) { /* closed */ } });
   peer.on('connection', (conn) => {
     if (conn.metadata && conn.metadata.mod !== undefined) { // a mod working the door from their own computer
@@ -750,31 +756,71 @@ async function endSession() {
   toast('Session ended'); renderRoom(); showSessionRecap(rc, code);
 }
 // ---------- sound kits: the producers play your samples in place of the built in drums ----------
-// Two sources: folders in public/kits (only when the game runs from a folder on this computer) and files picked in the browser.
+// Kits come from files picked in the browser, or from folders in public/kits when the game runs from a folder on this computer.
+// The floor has one kit, and any producer can be given their own.
+let kitsOpen = false;
+// Loaded kits are kept on this device (the browser's own storage, nothing is uploaded), so they are still here next visit.
+const kitDb = (() => {
+  let db = null;
+  const open = () => db || (db = new Promise((res, rej) => { const r = indexedDB.open('bhs_kits', 1); r.onupgradeneeded = () => r.result.createObjectStore('kits', { keyPath: 'name' }); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }));
+  const run = async (mode, fn) => { const d = await open(); return new Promise((res, rej) => { const tx = d.transaction('kits', mode), q = fn(tx.objectStore('kits')); tx.oncomplete = () => res(q && q.result); tx.onerror = tx.onabort = () => rej(tx.error); }); };
+  return { put: (kit) => run('readwrite', (st) => st.put(kit)).catch(() => false), del: (name) => run('readwrite', (st) => st.delete(name)).catch(() => false), all: () => run('readonly', (st) => st.getAll()).catch(() => []) };
+})();
+function renderKits() {
+  const st = kitState(), el = (tag, cls, txt) => Object.assign(document.createElement(tag), { className: cls || '', textContent: txt || '' });
+  const list = $('kits-list'); list.textContent = '';
+  if (!st.kits.length) list.append(el('div', 'fine', 'No kits loaded yet. The producers are on the built in sounds.'));
+  for (const k of st.kits) {
+    const row = el('div', 'kits-row'), x = el('button', 'mini', 'Remove');
+    x.addEventListener('click', () => { removeKit(k.name); kitDb.del(k.name); saveKits(); renderKits(); });
+    row.append(el('b', '', k.name), el('span', '', k.parts.length + ' sounds: ' + k.parts.join(', ')), x); list.append(row);
+  }
+  const opts = (sel, first, value) => { sel.textContent = ''; for (const [v, t] of first) sel.append(new Option(t, v)); for (const k of st.kits) sel.append(new Option(k.name, k.name)); sel.value = value; if (sel.selectedIndex < 0) sel.selectedIndex = 0; };
+  opts($('kits-floor'), [['', 'Built in sounds']], st.floor);
+  const box = $('kits-prods'); box.textContent = '';
+  const crew = state ? state.seats.filter((p) => !p.empty && !p.sub) : [];
+  if (!crew.length) box.append(el('div', 'fine', 'No AI producers at the desks right now. Fans bring their own audio, so kits do not change their submissions.'));
+  for (const p of crew) {
+    const row = el('div', 'kits-row'), sel = el('select');
+    opts(sel, [['', 'Same as the floor'], ['*builtin', 'Built in sounds']], st.producers[p.name] || '');
+    sel.addEventListener('change', () => { setProducerKit(p.name, sel.value); saveKits(); deskPlayer.stop(); });
+    row.append(el('b', '', p.name), el('span', '', p.tag || ''), sel); box.append(row);
+  }
+  $('kit-note').textContent = st.kits.length ? st.kits.length + (st.kits.length === 1 ? ' kit loaded' : ' kits loaded') + (st.floor ? ', floor on ' + st.floor : '') : 'Built in sounds';
+}
+function saveKits() { const st = kitState(); try { localStorage.setItem('bhs_kit', st.floor); localStorage.setItem('bhs_kit_by', JSON.stringify(st.producers)); } catch (e) { /* private mode */ } }
+function showKits(on) { kitsOpen = on; show('kits', on); if (on) { if (document.pointerLockElement) document.exitPointerLock(); renderKits(); } }
 {
-  const sel = $('kit-pick'), note = $('kit-note'); let kits = [], mine = null;
-  const show = (parts) => { note.textContent = parts.length ? parts.length + ' sounds loaded: ' + parts.join(', ') : ''; };
-  const pick = async (name) => {
-    if (name === '*mine') return; // already loaded
-    const kit = kits.find((k) => k.name === name) || null;
-    try { localStorage.setItem('bhs_kit', kit ? kit.name : ''); } catch (e) { /* private mode */ }
-    await useKit(kit).catch(() => 0); show(kit ? Object.keys(kit.files) : []);
-    if (!kit && mine) { mine.remove(); mine = null; }
+  const add = async (files) => {
+    files = [...files]; if (!files.length) return;
+    const first = !kitState().kits.length, kit = await addKitFiles(files).catch(() => null);
+    if (!kit) { toast('None of those files had kick, snare, hat, clap, perc or 808 in the name', true); return; }
+    if (first) setFloorKit(kit.name); // the first kit goes straight onto the floor
+    const used = new Set(Object.values(kit.parts)), keep = [];
+    for (const f of files) if (used.has(f.name)) { used.delete(f.name); keep.push({ name: f.name, type: f.type, buf: await f.arrayBuffer() }); }
+    const kept = await kitDb.put({ name: kit.name, files: keep });
+    saveKits(); renderKits(); deskPlayer.stop();
+    toast(kit.name + ' is loaded' + (first ? '. The whole floor uses it now' : '. Pick who uses it') + (kept === false ? '. It could not be saved on this device, so it lasts until you close the page' : ''));
   };
-  sel.addEventListener('change', () => pick(sel.value));
-  $('kit-load').addEventListener('click', () => $('kit-files').click());
-  $('kit-files').addEventListener('change', async (e) => {
-    const files = [...e.target.files]; e.target.value = ''; if (!files.length) return;
-    note.textContent = 'Reading your sounds';
-    const kit = await useKitFiles(files).catch(() => null);
-    if (!kit) { note.textContent = ''; toast('None of those files had kick, snare, hat, clap, perc or 808 in the name', true); sel.value = ''; return; }
-    if (mine) mine.remove(); mine = new Option(kit.name + ' (yours)', '*mine'); sel.append(mine); sel.value = '*mine';
-    show(Object.keys(kit.parts)); toast('Your kit is loaded. New beats and replays use it now');
-  });
-  listKits().then((found) => {
-    kits = found; sel.append(...kits.map((k) => new Option(k.name, k.name)));
-    const saved = localStorage.getItem('bhs_kit') || '';
-    if (kits.some((k) => k.name === saved)) { sel.value = saved; const go = () => { removeEventListener('pointerdown', go); pick(saved); }; addEventListener('pointerdown', go); } // sound needs a click first
+  $('kit-open').addEventListener('click', () => showKits(true));
+  $('kits-close').addEventListener('click', () => showKits(false));
+  $('kits-add').addEventListener('click', () => $('kits-files').click());
+  $('kits-addf').addEventListener('click', () => $('kits-folder').click());
+  for (const id of ['kits-files', 'kits-folder']) $(id).addEventListener('change', (e) => { const f = [...e.target.files]; e.target.value = ''; add(f); });
+  $('kits-floor').addEventListener('change', (e) => { setFloorKit(e.target.value); saveKits(); renderKits(); deskPlayer.stop(); });
+  // Kits come back after a reload, along with who was using them: saved ones from this device, and folders that sit next to the game.
+  Promise.all([kitDb.all(), listKits()]).then(([saved, found]) => {
+    if (!saved.length && !found.length) return;
+    $('kit-note').textContent = 'Your saved kits load on your first click';
+    const go = async () => { // sound needs a click first
+      removeEventListener('pointerdown', go);
+      for (const k of saved) { const got = await addKitFiles(k.files.map((f) => new File([f.buf], f.name, { type: f.type })), k.name).catch(() => null); if (got && got.name !== k.name) removeKit(got.name); }
+      for (const k of found) await loadKit(k).catch(() => '');
+      let by = {}; try { by = JSON.parse(localStorage.getItem('bhs_kit_by')) || {}; } catch (e) { /* none saved */ }
+      setFloorKit(localStorage.getItem('bhs_kit') || ''); for (const who in by) setProducerKit(who, by[who]);
+      renderKits();
+    };
+    addEventListener('pointerdown', go);
   });
 }
 // ---------- session recap: what happened, kept as the session goes so a reload does not lose it ----------
@@ -1346,6 +1392,8 @@ canvas.addEventListener('mousedown', (e) => {
 addEventListener('keydown', (e) => {
   if (e.target.tagName === 'INPUT' && e.target.id !== 'talk-input') { if (e.key === 'Enter' && e.target.id === 'tw-input') $('tw-btn').click(); if (e.key !== 'Escape' && e.key !== 'Tab') return; }
   const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+  if (kitsOpen) { if (k === 'Escape' || k === 'u') { e.preventDefault(); showKits(false); if (mode === 'play') setMode('play'); } return; }
+  if (k === 'u' && (mode === 'play' || mode === 'board') && e.target.tagName !== 'INPUT') { e.preventDefault(); showKits(true); return; }
   if (mode === 'talk') {
     if (k === 'Enter') { e.preventDefault(); sendTalk($('talk-input').value); }
     else if (k === 'Escape') { e.preventDefault(); if (talkBack === 'viewer' && state.seats[viewSeat]) setMode('viewer'); else { viewSeat = -1; viewPlayer.stop(); setMode('play'); } }

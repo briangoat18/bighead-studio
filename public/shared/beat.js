@@ -49,6 +49,8 @@ function cleanNote(n, total, lo, hi) {
 }
 
 // Turns whatever a producer handed in into a safe, playable beat.
+// per part levels, set when the boss says louder or quieter
+function cleanMix(m) { const out = {}; if (m && typeof m === 'object') for (const k of [...DRUMS, 'bass', 'melody', 'chords']) if (typeof m[k] === 'number' && isFinite(m[k])) out[k] = clamp(m[k], 0, 1.7); return out; }
 export function sanitizeBeat(raw) {
   if (!raw || typeof raw !== 'object') return null;
   const bars = [1, 2, 4, 8].includes(Math.round(num(raw.bars, 4))) ? Math.round(num(raw.bars, 4)) : 4;
@@ -89,6 +91,7 @@ export function sanitizeBeat(raw) {
     melody,
     chords,
     note: text(raw.note, 260),
+    mix: cleanMix(raw.mix),
   };
 }
 

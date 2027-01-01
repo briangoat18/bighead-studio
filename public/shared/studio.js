@@ -4,7 +4,7 @@
 // (with the built in generator) so a hosted copy works with no AI bill.
 
 import { generateBeat, sanitizeBeat, STYLES } from './beat.js';
-import { offlineChat, applyTweak } from './offline.js';
+import { offlineChat, applyTweak, understand } from './offline.js';
 import { clean } from './clean.js';
 import { cleanChar } from './char.js';
 
@@ -269,8 +269,15 @@ export class Studio {
   }
 
   // The boss changed the brief: rework the current beat, or restart if there is nothing yet.
+  // Every change the boss asks for is kept and applied again each time the beat is reworked, so they stack up.
+  noteTweak(p, tw) {
+    if (tw.reset) p.tweaks = [];
+    else if (tw.undo) p.tweaks = (p.tweaks || []).slice(0, -1);
+    if ((tw.ops && tw.ops.length) || tw.style) p.tweaks = (p.tweaks || []).concat(tw).slice(-14);
+  }
   redirect(p, textIn) {
     if (p.sub) return; // their beat is a finished file, there is nothing to rework
+    if (!this.brain) { const u = understand(textIn, p); if (u.change && !u.fresh) { if (u.tweak.style && STYLES[u.tweak.style]) { p.style = u.tweak.style; p.tag = STYLES[p.style].label; } p.lastAsk = u.did.join(', '); this.noteTweak(p, u.tweak); } }
     if (p.beat) this.startBeat(p, 'revise', textIn);
     else { p.lastRejected = '(boss gave direction for this beat: ' + textIn + ')'; this.startBeat(p, 'new'); p.beatNo--; }
   }
@@ -293,8 +300,8 @@ export class Studio {
       else if (res.change) {
         if (res.tweak.style && STYLES[res.tweak.style]) { p.style = res.tweak.style; p.tag = STYLES[p.style].label; }
         p.lastAsk = res.direction;
-        if (p.beat) { p.tweaks = (p.tweaks || []).concat(res.tweak).slice(-6); this.startBeat(p, 'revise', textIn); }
-        else p.tweaks = (p.tweaks || []).concat(res.tweak).slice(-6); // still cooking: it lands in this beat
+        this.noteTweak(p, res.tweak);
+        if (p.beat) this.startBeat(p, 'revise', textIn); // still cooking otherwise: it lands in this beat
       }
       this.changed();
     };
