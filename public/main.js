@@ -552,7 +552,7 @@ async function importBeats(files) {
 }
 // Live room: viewers open the join page, type the room code, and their file comes straight here, browser to browser.
 // on the public site the links follow whatever address the game is on, so a custom domain needs no code change
-const JOIN_URL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? 'https://killbighead.com/join.html' : new URL('join.html', location.href).href.split('?')[0];
+const JOIN_URL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? 'https://www.killbighead.com/join.html' : new URL('join.html', location.href).href.split('?')[0];
 let room = null;
 const isOwner = () => !acct.API || !!(acct.current() && acct.current().admin);
 let opening = false;
