@@ -207,7 +207,7 @@ $('n-send').addEventListener('click', async () => {
   const f = lk ? { name: lk.what, size: 0, type: '' } : $('n-file').files[0]; if (!f || !liveConn) return; if (f.size > 20e6) { hud.top('That file is over 20 MB'); return; }
   const t = $('n-title').value.trim() || f.name.replace(/\.[^.]+$/, '');
   $('n-send').disabled = true; hud.top('Sending your next submission');
-  await sendFile(liveConn, { name: $('name').value.trim(), title: t, yt: lk ? lk.yt : '', link: lk ? lk.link : '', char: myChar }, f, (q) => { $('n-send').textContent = 'SENDING ' + Math.round(q * 100) + '%'; });
+  await sendFile(liveConn, { name: $('name').value.trim(), title: t, yt: lk ? lk.yt : '', link: lk ? lk.link : '', entry: job ? job.entry : null, char: myChar }, f, (q) => { $('n-send').textContent = 'SENDING ' + Math.round(q * 100) + '%'; });
   $('n-send').disabled = false; $('n-send').textContent = 'SEND THE NEXT ONE'; $('n-file').value = ''; $('n-yt').value = ''; $('n-title').value = ''; hud.next(false); if (view) view.title(t);
 });
 // ---------- sound: hear what the boss is playing ----------

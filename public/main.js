@@ -603,7 +603,7 @@ async function openRoom() {
           if (sc) scLinks.set(id, sc);
           const buf = vid || sp || sc ? { duration: 0 } : await loadClip(id, new Blob(parts, { type: m.mime || 'audio/mpeg' }));
           let known = null;
-          if (acct.API) { // every seat belongs to a signed in account; the server says who they are and where they stand
+          if (acct.API && pidOf(conn) == null) { // every seat belongs to a signed in account; the server says who they are and where they stand
             const r = await acct.call('GET', '/api/rooms/' + room.code + '/entries');
             known = (r.entries || []).find((x) => x.id === Number(m.entry));
             if (!known) { conn.send({ type: 'error', text: 'Sign in to take a desk' }); parts = []; return; }
