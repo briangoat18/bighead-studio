@@ -160,6 +160,7 @@
       <div class="subs-btns"><button class="mini" id="subs-import">Import song files</button> <button class="mini" id="room-open">Open live room</button><input id="subs-file" type="file" accept="audio/*,.mp3,.wav,.m4a,.ogg,.flac" multiple hidden></div>
       <div class="fine">MP3 or WAV, exported from FL Studio or anything else. Name files like <b>viewername - title.mp3</b>. You can also drag files onto the game.</div>
       <div class="door-set">Seat price $ <input id="door-price" type="number" min="0" max="500" placeholder="0 is free"> Priority seat $ <input id="door-prio" type="number" min="0" max="500" placeholder="0 is off"> Payment link <input id="door-link" maxlength="200" autocomplete="off" placeholder="https:// your Stripe, PayPal or Cash App link"></div>
+      <div class="door-set" id="kit-row">Sound kit <select id="kit-pick"><option value="">Built in sounds</option></select> <button class="mini" id="kit-load">Load your own kit</button><input id="kit-files" type="file" accept="audio/*,.wav,.mp3,.ogg,.flac,.m4a,.aif,.aiff" multiple hidden> <span id="kit-note"></span><div class="fine">Pick your own one shot samples and the producers build their beats with them. Name the files kick, snare, clap, hat, open hat, perc or 808. They stay on your device and are never uploaded.</div></div>
       <div id="acct"></div>
       <div id="room-info"></div>
       <div id="subs-board"></div>

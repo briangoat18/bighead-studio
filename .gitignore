@@ -5,3 +5,5 @@ node_modules/
 .DS_Store
 review/
 backend/data/
+handoff/*.zip
+handoff/Bighead-Studio/

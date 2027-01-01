@@ -175,8 +175,20 @@ setInterval(() => studio.tick(), 500);
 
 // ---------- http ----------
 
-const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml', '.ico': 'image/x-icon' };
+const TYPES = { '.wav': 'audio/wav', '.mp3': 'audio/mpeg', '.ogg': 'audio/ogg', '.flac': 'audio/flac', '.m4a': 'audio/mp4', '.aif': 'audio/aiff', '.aiff': 'audio/aiff', '.jpg': 'image/jpeg', '.woff2': 'font/woff2', '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml', '.ico': 'image/x-icon' };
 
+// Sound kits: every folder inside public/kits is one kit. Files are matched to a drum by words in their names.
+const KIT_WORDS = [['openhat', /open|(^|[^a-z])oh([^a-z]|$)/], ['hat', /hat|(^|[^a-z])hh([^a-z]|$)/], ['808', /808|sub|bass/], ['kick', /kick|(^|[^a-z])bd([^a-z]|$)/], ['snare', /snare|(^|[^a-z])sd([^a-z]|$)/], ['clap', /clap/], ['cowbell', /cowbell|bell/], ['perc', /perc|rim|tom|shaker|snap/]];
+function listKits() {
+  const root = path.join(PUBLIC, 'kits'); let dirs = [];
+  try { dirs = fs.readdirSync(root, { withFileTypes: true }).filter((d) => d.isDirectory() && !d.name.startsWith('.')); } catch (e) { return []; }
+  return dirs.map((d) => {
+    const files = {}; let names = [];
+    try { names = fs.readdirSync(path.join(root, d.name)).filter((f) => /\.(wav|mp3|ogg|flac|m4a|aiff?)$/i.test(f)).sort(); } catch (e) { /* unreadable folder */ }
+    for (const f of names) { const low = f.toLowerCase(); const m = KIT_WORDS.find(([part, re]) => re.test(low)); if (m && !files[m[0]]) files[m[0]] = 'kits/' + d.name + '/' + f; }
+    return { name: d.name, files };
+  }).filter((k) => Object.keys(k.files).length);
+}
 function findBeat(id) {
   return studio.s.vault.find((b) => b.id === id) || studio.s.seats.map((p) => p && p.beat).find((b) => b && b.id === id);
 }
@@ -194,6 +206,7 @@ const server = http.createServer((req, res) => {
     });
     return;
   }
+  if (url.pathname === '/api/kits') return send(200, JSON.stringify({ kits: listKits() }));
   if (url.pathname === '/api/midi') {
     const beat = findBeat(url.searchParams.get('id'));
     if (!beat) return send(404, 'not found', 'text/plain');

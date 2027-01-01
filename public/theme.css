@@ -299,3 +299,4 @@ body.touch.fanmode #stats span:nth-child(3) { display: none; } body.touch.fanmod
 #recap .rc-btns { display: flex; gap: 8px; flex-wrap: wrap; }
 /* the line on the Tab screen */
 #room-info .row.line button { flex: none; } #room-info .row.line button:disabled { opacity: .3; }
+.door-set select { background: var(--s1); border: 1px solid var(--hair2); border-radius: 12px; color: var(--bone); padding: 7px 10px; font-size: 13px; } #kit-note { color: var(--mute); font-size: 12px; }

@@ -32,7 +32,7 @@ your own Claude login. Nothing to configure.
 
 1. Install Claude Code: https://claude.com/claude-code
 2. Open a terminal, type `claude` once and log in.
-3. Start Bighead Studio. The top right corner says "Claude agents live".
+3. Start Bighead Studio. The top right corner says "AI producers live".
 
 If Claude Code is not there, the studio still works. It falls back to a built
 in beat generator and canned replies, and the corner says "Backup generator".
